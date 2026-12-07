@@ -4,6 +4,9 @@ User-facing changes in DriveLens. "Server" means the drivelens-api Docker image;
 *no server update needed*, only the app changed. Release notes: [Releases](https://github.com/zzflsxygod/drivelens/releases).
 The API upgrades its own `drivelens` schema on start; no manual SQL is needed after the one-time `setup.sql`.
 
+## [Unreleased]
+- **Install guide:** the self-hosted web build/update clone snippets now say the leading `v` in `TAG=vX.Y.Z` is part of the tag name (#111). Docs only.
+
 ## v1.6.0 — 2026-12-07
 - **Journey summary card (#90):** a new button on a journey's page opens a portrait recap of the trip: name and dates, the route on a map with start and end, total distance, driving time, energy, average efficiency, the number of charging sessions and their known cost, and the places you stopped at in order (place names applied, long lists shortened to "+N more"). **Save PNG** saves the card as an image on your device; where the device can share files, a share button sends it to other apps. Works on read-only devices and in demo mode. No server update needed.
 - **Battery page error:** when the battery data can't be loaded, the page now shows the error with a **Retry** button instead of leaving "Loading…" on screen above the error. No server update needed.
