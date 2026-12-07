@@ -487,7 +487,7 @@ mod tests {
         assert!(sql.contains("LEFT JOIN drivelens.address_aliases al"));
         // without a readable alias table the stand-in is joined instead (X-1)
         assert!(!journey_list_sql("true", NO_ALIASES).contains("drivelens.address_aliases"));
-        let p = ListParams { car_id: None, limit: None, offset: None, id: None, before: None, paged: None, q: Some("箱根".into()) };
+        let p = ListParams { car_id: None, limit: None, offset: None, id: None, before: None, paged: None, address_id: None, q: Some("箱根".into()) };
         assert_eq!(p.search_pattern().as_deref(), Some(ilike_pattern("箱根").as_str()));
     }
 }
