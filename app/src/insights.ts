@@ -506,7 +506,7 @@ export function vampireCardHTML(v: Vampire) {
     </div>`;
 }
 
-export async function showVampire(view: HTMLElement, carId: number, back: () => void) {
+export async function showVampire(view: HTMLElement, carId: number, back: () => void, openTimeline?: () => void) {
   view.innerHTML = `<button class="back" data-title="${t("vamp.pageTitle")}">${t("common.back")}</button><div class="muted">${t("common.loading")}</div>`;
   (view.querySelector(".back") as HTMLElement).onclick = back;
   await serverReady();
@@ -553,10 +553,12 @@ export async function showVampire(view: HTMLElement, carId: number, back: () => 
         ${lost ? `<div class="vamp-lost-sum">${esc(lost)}</div>` : ""}
         <div class="muted small-note">${t("vamp.hint")}</div></div>
       </div>
+      ${openTimeline && !lacks("timeline") ? `<div class="btn-row"><button class="ghost" data-timeline>${ic("clock")} ${t("tl.fromVampire")}</button></div>` : ""}
       <div class="section-title" style="margin-top:16px"><span>${t("vamp.periods", { n: s.period_count })}</span></div>
       ${rows}
     </div>`;
   (view.querySelector(".back") as HTMLElement).onclick = back;
+  view.querySelector<HTMLElement>("[data-timeline]")?.addEventListener("click", () => openTimeline?.());
 }
 
 

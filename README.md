@@ -33,6 +33,7 @@ DriveLens is a companion app for [TeslaMate](https://github.com/teslamate-org/te
 - **Monthly report:** distance, energy, charging cost, home vs. Supercharger, daily breakdown, footprint map, 12-month trends
 - **Battery health:** health %, usable capacity now / new (kWh), degradation and charge cycles (same method as TeslaMate's Battery Health dashboard), plus a trend pane with rates and projections and a home sparkline
 - **Vampire drain:** average daily SoC lost while parked between drives, with an optional notification when a parked period exceeds your threshold
+- **Day timeline:** what the car did on any day (driving, charging, awake, asleep, offline) on a 24-hour bar, with totals and wake-ups; tap the state badge on Home
 - **Charging cost stats:** 12-month spend, ¥/kWh and ¥/100 km on Home, with a detail page for home / Supercharger / other unit prices
 - **Charging type per place:** pin a place to home / Supercharger / other when the automatic detection gets it wrong; used in the monthly report, trends and charging cost stats
 - **Year in review:** annual totals, monthly distance, highlights and year-over-year

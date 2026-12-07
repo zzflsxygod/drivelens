@@ -28,6 +28,7 @@ import { initOverlayScrollbar } from "./scrollbar";
 import { DriveMap, effectiveTheme, speedColorToolsHtml, bindSpeedColorToggle, speedColorMax, clampSpeedColorMax } from "./map";
 import { showReport as renderReport, nowMonth } from "./report";
 import { showYear as renderYear, nowYear, seasonalYear } from "./year";
+import { showTimeline, timelineDay } from "./timeline";
 import { batteryCardHTML, showBattery, vampireCardHTML, showVampire, chargingCostCardHTML, showChargingCosts, type Battery, type Vampire, type ChargingCosts } from "./insights";
 import { showTpmsHistory } from "./tpms";
 import { showDrivesTab, restoreDismissed, type Ctx as JourneyCtx } from "./journey";
@@ -769,7 +770,9 @@ function heroHTML(s: Status) {
       <div class="car-name">${esc(c.name || `Car ${c.id}`)}</div>
       <div class="muted">${esc(model)}${extras ? ` · ${esc(extras)}` : ""}</div>
     </div><button class="icon-btn" data-refresh title="${t("common.refresh")}">⟳</button></div>
-    <div class="badge ${stCls}">${stLabel}${s.state?.since ? t("hero.since", { t: ago(s.state.since) }) : ""}</div>
+    ${lacks("timeline")
+      ? `<div class="badge ${stCls}">${stLabel}${s.state?.since ? t("hero.since", { t: ago(s.state.since) }) : ""}</div>`
+      : `<button class="badge badge-link ${stCls}" data-timeline title="${t("tl.open")}">${stLabel}${s.state?.since ? t("hero.since", { t: ago(s.state.since) }) : ""}<span class="badge-chev" aria-hidden="true">›</span></button>`}
     <div class="gauge-row">
       <div class="pct">${lvl ?? "—"}<small>%</small></div>
       <div class="range"><b>${n(p?.rated_battery_range_km ?? null, 0)}</b> km<div class="muted">${t("hero.est", { v: n(p?.est_battery_range_km ?? null, 0) })}</div></div>
@@ -898,6 +901,7 @@ async function showHome() {
     sec("hero").innerHTML = heroHTML(data.status);
     sec("hero").querySelector("[data-refresh]")!.addEventListener("click", showHome);
     sec("hero").querySelectorAll<HTMLElement>("[data-tpms-hist]").forEach(el => el.onclick = () => openTpmsHistory(id));
+    sec("hero").querySelector<HTMLElement>("[data-timeline]")?.addEventListener("click", () => openTimeline(id));
   };
   let mapObserver: IntersectionObserver | null = null;
   const paintMap = () => {
@@ -987,7 +991,14 @@ async function showHome() {
 
 async function carInfo(id: number): Promise<Car | null> { try { return (await api<Car[]>("/api/cars")).find(c => c.id === id) ?? null; } catch { return null; } }
 async function openBattery(id: number) { navPage("battery", showHome); destroyMap(); ++homeGen; showBattery(view, id, showHome, await carInfo(id)); window.scrollTo(0, 0); }
-async function openVampire(id: number) { navPage("vampire", showHome); destroyMap(); ++homeGen; showVampire(view, id, showHome); window.scrollTo(0, 0); }
+async function openVampire(id: number) { navPage("vampire", showHome); destroyMap(); ++homeGen; showVampire(view, id, showHome, () => openTimeline(id, null, () => openVampire(id))); window.scrollTo(0, 0); }
+/** Day timeline (from the Home state badge, the parking drain page or ?view=timeline[:YYYY-MM-DD]); drives and charges open from it and come back to the same day. */
+async function openTimeline(id: number, day: string | null = null, back: () => void = showHome) {
+  navPage("timeline", back); destroyMap(); ++homeGen;
+  const again = () => openTimeline(id, timelineDay(), back);
+  void showTimeline(view, id, back, { drive: d => showDrive(d, again), charge: c => showCharge(c, again) }, day);
+  window.scrollTo(0, 0);
+}
 async function openTpmsHistory(id: number) { navPage("tpms-history", showHome); destroyMap(); ++homeGen; showTpmsHistory(view, id, showHome); window.scrollTo(0, 0); }
 async function openChargingCosts(id: number) { navPage("charging-costs", showHome); destroyMap(); ++homeGen; showChargingCosts(view, id, showHome); window.scrollTo(0, 0); }
 
@@ -1173,6 +1184,7 @@ function openView(v: string | null) {
   }
   else if (v === "battery") currentCarId().then(id => { if (id != null) openBattery(id); });
   else if (v === "vampire") currentCarId().then(id => { if (id != null) openVampire(id); });
+  else if (v === "timeline" || v?.startsWith("timeline:")) currentCarId().then(id => { if (id != null) openTimeline(id, v.slice(9) || null); });
   else if (v === "tpms-history" || v === "tpms") currentCarId().then(id => { if (id != null) openTpmsHistory(id); });
   else if (v === "charging-costs" || v === "chargingCosts") currentCarId().then(id => { if (id != null) openChargingCosts(id); });
   else if (v?.startsWith("journey:")) { mark("drives"); serverReady().then(() => import("./journey").then(m => m.showJourney(journeyCtx, Number(v.slice(8))))); }
