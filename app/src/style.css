@@ -1016,3 +1016,22 @@ button.badge-link { border: 0; font: inherit; font-size: 12px; font-weight: 700;
 .tl-kind { font-weight: 600; font-size: 14px; }
 .tl-body .stats { margin-top: 4px; }
 @media (max-width: 360px) { .tl-totals { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* frequent places (api_level ≥ 24) */
+.pl-tools { display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; margin: 4px 0 12px; }
+.pl-count { margin: 0 2px 8px; }
+.pl-item { display: flex; gap: 12px; align-items: flex-start; }
+.pl-rank { flex: none; width: 1.6em; font-family: var(--mono); font-variant-numeric: tabular-nums; font-weight: 700; color: var(--accent); text-align: right; line-height: 1.5; }
+.pl-body { flex: 1; min-width: 0; }
+.pl-body .row { margin-bottom: 2px; } .pl-body .row > .muted { font-size: 12.5px; white-space: nowrap; }
+.pl-sub { font-size: 12.5px; }
+.pl-bar { height: 4px; margin-top: 8px; border-radius: 2px; background: var(--sub); overflow: hidden; }
+.pl-bar i { display: block; height: 100%; border-radius: 2px; background: var(--accent); }
+.pl-mini { display: flex; gap: 10px; align-items: flex-start; padding: 6px 0; }
+.pl-mini + .pl-mini { border-top: 1px solid var(--line); }
+.pl-mini .pl-bar { margin-top: 4px; }
+.pl-card .small-note { margin-top: 6px; }
+.pl-hint { margin: 12px 2px 4px; }
+.pl-dir { flex: none; font-size: 11.5px; font-weight: 600; padding: 1px 8px; border-radius: var(--r-pill); color: var(--accent); border: 1px solid var(--line-2); }
+.pl-dir.out { color: var(--muted); }
+#pl-tabs { margin-top: 4px; }

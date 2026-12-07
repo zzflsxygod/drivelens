@@ -29,6 +29,7 @@ import { DriveMap, effectiveTheme, speedColorToolsHtml, bindSpeedColorToggle, sp
 import { showReport as renderReport, nowMonth } from "./report";
 import { showYear as renderYear, nowYear, seasonalYear } from "./year";
 import { showTimeline, timelineDay } from "./timeline";
+import { showPlaces, showPlace, placesCardHTML, type PlacesResp, type PlacesNav } from "./places";
 import { batteryCardHTML, showBattery, vampireCardHTML, showVampire, chargingCostCardHTML, showChargingCosts, type Battery, type Vampire, type ChargingCosts } from "./insights";
 import { showTpmsHistory } from "./tpms";
 import { showDrivesTab, restoreDismissed, type Ctx as JourneyCtx } from "./journey";
@@ -864,6 +865,7 @@ async function showHome() {
       <div id="sec-battery"></div>
       <div id="sec-vampire"></div>
       <div id="sec-cc"></div>
+      <div id="sec-places"></div>
       <div id="sec-drive"><div class="section-title">${sk("25%")}</div>${skCard()}</div>
       <div id="sec-charge"><div class="section-title">${sk("25%")}</div>${skCard()}</div>
       <div id="sec-totals"><div class="section-title">${sk("20%")}</div>${skGrid(3)}</div>
@@ -987,6 +989,15 @@ async function showHome() {
       sec("cc").querySelectorAll<HTMLElement>("[data-cc]").forEach(el => el.onclick = () => openChargingCosts(id));
     }).catch(() => { /* optional card */ });
   });
+  // 常去地点 card (api_level ≥ 24): top three places of the last 90 days
+  serverReady().then(() => {
+    if (lacks("places") || !alive()) return;
+    api<PlacesResp>(`/api/cars/${id}/places?days=90&limit=3`).then(r => {
+      if (!alive()) return;
+      sec("places").innerHTML = placesCardHTML(r);
+      sec("places").querySelectorAll<HTMLElement>("[data-places]").forEach(el => el.onclick = () => openPlaces(id));
+    }).catch(() => { /* optional card */ });
+  });
 }
 
 async function carInfo(id: number): Promise<Car | null> { try { return (await api<Car[]>("/api/cars")).find(c => c.id === id) ?? null; } catch { return null; } }
@@ -998,6 +1009,25 @@ async function openTimeline(id: number, day: string | null = null, back: () => v
   const again = () => openTimeline(id, timelineDay(), back);
   void showTimeline(view, id, back, { drive: d => showDrive(d, again), charge: c => showCharge(c, again) }, day);
   window.scrollTo(0, 0);
+}
+/** Frequent places (Home card or ?view=places); a place opens its own page (?view=place:<address id>) with its drives and charges. */
+function placesNav(id: number, here: () => void): PlacesNav {
+  return {
+    place: a => openPlace(id, a, () => openPlaces(id)),
+    drive: d => showDrive(d, here),
+    charge: c => showCharge(c, here),
+    rename: (a, name, hasAlias, done) => renameDialog(a, name, hasAlias, done),
+  };
+}
+async function openPlaces(id: number, back: () => void = showHome) {
+  navPage("places", back); destroyMap(); ++homeGen;
+  void showPlaces(view, id, back, placesNav(id, () => openPlaces(id, back)));
+  window.scrollTo(0, 0);
+}
+async function openPlace(id: number, addressId: number, back: () => void = () => openPlaces(id), restore = false) {
+  navPage(`place:${addressId}`, back); destroyMap(); ++homeGen;
+  void showPlace(view, id, addressId, back, placesNav(id, () => openPlace(id, addressId, back, true)), restore);
+  if (!restore) window.scrollTo(0, 0);
 }
 async function openTpmsHistory(id: number) { navPage("tpms-history", showHome); destroyMap(); ++homeGen; showTpmsHistory(view, id, showHome); window.scrollTo(0, 0); }
 async function openChargingCosts(id: number) { navPage("charging-costs", showHome); destroyMap(); ++homeGen; showChargingCosts(view, id, showHome); window.scrollTo(0, 0); }
@@ -1185,6 +1215,8 @@ function openView(v: string | null) {
   else if (v === "battery") currentCarId().then(id => { if (id != null) openBattery(id); });
   else if (v === "vampire") currentCarId().then(id => { if (id != null) openVampire(id); });
   else if (v === "timeline" || v?.startsWith("timeline:")) currentCarId().then(id => { if (id != null) openTimeline(id, v.slice(9) || null); });
+  else if (v === "places") currentCarId().then(id => { if (id != null) openPlaces(id); });
+  else if (v?.startsWith("place:") && Number(v.slice(6)) > 0) currentCarId().then(id => { if (id != null) openPlace(id, Number(v.slice(6))); });
   else if (v === "tpms-history" || v === "tpms") currentCarId().then(id => { if (id != null) openTpmsHistory(id); });
   else if (v === "charging-costs" || v === "chargingCosts") currentCarId().then(id => { if (id != null) openChargingCosts(id); });
   else if (v?.startsWith("journey:")) { mark("drives"); serverReady().then(() => import("./journey").then(m => m.showJourney(journeyCtx, Number(v.slice(8))))); }
