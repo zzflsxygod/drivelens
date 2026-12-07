@@ -121,6 +121,7 @@ temperatures, location on a map, this month at a glance, the latest drive and ch
 ### Vampire drain card (api_level ≥ 17)
 - **HOME-090** When the server supports `vampire` and Home is shown, the system SHALL request `GET /api/cars/{id}/vampire?days=30&tz=` and render a home card (no new bottom tab) summarizing average daily SoC loss; tapping it SHALL open the vampire detail page. On older servers the card SHALL be omitted. (src: app/src/main.ts `showHome` / `openVampire`; app/src/insights.ts `vampireCardHTML` / `showVampire`)
 - **HOME-091** When `?view=vampire` (or a push tap with that view) is opened, the system SHALL show the vampire detail page for the current car. (src: app/src/main.ts `openView`)
+- **HOME-092** When the server supports `timeline`, the hero state badge SHALL be a button (with a "›" mark) that opens today's timeline (AINS-160); on older servers it SHALL stay a plain badge. (src: app/src/main.ts `heroHTML`, `showHome`)
 
 ## 4. Key design decisions
 

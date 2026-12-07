@@ -201,7 +201,7 @@ The app modules depend on each other in both directions in several places: app-s
 | app-home, app-shell | api-records | `GET /api/cars` |
 | app-records | api-records | `/api/drives*`, `/api/charges*`, `/api/cars/{id}/months`, `/api/addresses/*` |
 | app-journeys | api-journeys, api-records | `/api/journeys*`, `GET /api/drives` |
-| app-insights | api-insights | `GET /api/cars/{id}/report`, `/trends`, `/footprint`, `/battery` |
+| app-insights | api-insights | `GET /api/cars/{id}/report`, `/trends`, `/footprint`, `/battery`, `/timeline` |
 | app-notifications | api-push | `/api/push/key`, `/subscription`, `/subscription/status`, `/unsubscribe`, `/test` |
 | app-demo | (all of the above, mocked in the browser) | every endpoint the app calls; `GET /api/cars/{id}/summary` and `/api/push/*` are not mocked (see app-demo CB-1) |
 
@@ -237,6 +237,7 @@ The server reports one integer `api_level` on `/health`. The app turns individua
 | 20 | v0.16.0 | year in review (annual totals, highlights, YoY) | `yearReview` |
 | 21 | v0.16.0 | TPMS history chart (bucketed pressures) | `tpmsHistory` |
 | 22 | unreleased (LEVEL_VERSION says 0.17.0) | per-place charging category override (`/api/addresses/categories`, `/api/addresses/{id}/category`, charge detail `category` / `charge_kind`; issue #84) | `placeCategory` |
+| 23 | unreleased (LEVEL_VERSION says 0.18.0) | day timeline (`/api/cars/{id}/timeline`: drive / charge / awake / asleep / offline segments of one local day) | `timeline` |
 
 `tmHealth` is declared but no app code reads it; the app detects the TeslaMate method from the `tm` field of `/battery` (see app-insights). (src: app/src/version.ts:10)
 
