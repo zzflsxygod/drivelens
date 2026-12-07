@@ -260,6 +260,9 @@ Mock endpoints (`app/src/demo/server.ts:424-491`, `508-532`). Every request is a
 ### Day timeline mock (api_level ≥ 23)
 - **DEMO-160** When `/api/cars/{id}/timeline` is requested, the mock SHALL answer the same shape and validation as the API (INS-211 – INS-217): the demo car is asleep while parked, awake from 5 minutes before a drive (2 before a charge) until 25 minutes after it (as on Home), wakes for 12 minutes around 03:00 each night and is offline for 40 minutes on some afternoons; time before the demo history is `unknown`. (src: app/src/demo/server.ts `timeline`)
 
+### Frequent places mock (api_level ≥ 24)
+- **DEMO-170** When `/api/cars/{id}/places` is requested, the mock SHALL answer the same shape, validation and counting rules as the API (INS-221 – INS-226) from the demo drives and sessions, with demo aliases applied. `/api/drives` and `/api/charges` SHALL honour `address_id` (REC-034, REC-052). (src: app/src/demo/server.ts `places`, `handle`)
+
 ## 4. Key design decisions
 - **D-1 Mock at the `fetch` layer.** The demo uses its own API address, so `api()`, the version check and every screen run their normal code. (comment: app/src/demo.ts:2-5; comment: app/src/demo/server.ts:2-3) Confirmed: The `.invalid` top-level domain was chosen because it is reserved (RFC 2606 / RFC 6761) and never resolves, so a request that bypassed the wrapper could not reach anyone.
 - **D-2 Lazy-loaded chunk.** The main bundle carries only the small controller. The mock, the generator and `routes.json` (about 77 KB raw / 32 KB gzip) load on the first demo request. (comment: app/src/demo.ts:2-3; doc: app/src/demo/README.md:4)
