@@ -73,7 +73,13 @@ function swSource(cache: string, shell: string[]) {
 const CACHE = ${JSON.stringify(cache)};
 const SHELL = ${JSON.stringify(shell)};
 self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: "reload" }))))); });
-self.addEventListener("activate", e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith("drivelens-shell-") && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
+// Activate: keep this shell and the newest older one (a tab still running the previous version can load its lazy
+// chunks from it until it reloads), delete the rest. Cache names end in the build time (base 36).
+const built = k => parseInt(k.slice(k.lastIndexOf("-") + 1), 36) || 0;
+self.addEventListener("activate", e => { e.waitUntil(caches.keys().then(ks => {
+  const old = ks.filter(k => k.startsWith("drivelens-shell-") && k !== CACHE).sort((a, b) => built(b) - built(a));
+  return Promise.all(old.slice(1).map(k => caches.delete(k)));
+}).then(() => self.clients.claim())); });
 self.addEventListener("message", e => { if (e.data === "skipWaiting") self.skipWaiting(); });
 self.addEventListener("fetch", e => {
   const r = e.request;
@@ -97,8 +103,9 @@ self.addEventListener("fetch", e => {
       () => caches.match("/").then(hit => hit || Response.error())));
     return;
   }
-  if (!SHELL.includes(u.pathname)) return;
-  e.respondWith(caches.match(u.pathname).then(hit => hit || fetch(r)));
+  if (SHELL.includes(u.pathname)) { e.respondWith(caches.match(u.pathname, { cacheName: CACHE }).then(hit => hit || caches.match(u.pathname)).then(hit => hit || fetch(r))); return; }
+  // a hashed file of the previous version (a tab that has not reloaded yet): from the kept older shell, else the network
+  if (u.pathname.startsWith("/assets/")) e.respondWith(caches.match(u.pathname).then(hit => hit || fetch(r)));
 });
 // Web Push (drivelens-api ≥ 0.12.0): the server sends {title, body, tag, url, kind}; nothing is cached here.
 self.addEventListener("push", e => {

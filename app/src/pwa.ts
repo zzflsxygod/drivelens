@@ -3,6 +3,7 @@
 // Tauri apps never register a service worker (__WEB_BUILD__ is false there, and isTauri() is checked again at runtime).
 import { t } from "./i18n";
 import { isTauri } from "./platform";
+import { depth } from "./nav";
 
 interface BIPEvent extends Event { prompt(): Promise<void>; userChoice: Promise<{ outcome: "accepted" | "dismissed" }> }
 let deferred: BIPEvent | null = null;
@@ -34,8 +35,10 @@ function syncThemeColor() {
   document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]').forEach(m => { m.content = c; m.removeAttribute("media"); });
 }
 
+/** At most one toast: a second call updates the one that is showing (its button then runs the newer action). */
 function toast(text: string, action: string, onAction: () => void) {
-  if (document.querySelector(".pwa-toast")) return;
+  const old = document.querySelector<HTMLElement>(".pwa-toast");
+  if (old) { old.querySelector("span")!.textContent = text; const b = old.querySelector("button")!; b.textContent = action; b.onclick = onAction; return; }
   const el = document.createElement("div"); el.className = "pwa-toast"; el.setAttribute("role", "status");
   el.innerHTML = `<span></span><button type="button" class="primary small"></button>`;
   el.querySelector("span")!.textContent = text;
@@ -44,21 +47,63 @@ function toast(text: string, action: string, onAction: () => void) {
   requestAnimationFrame(() => el.classList.add("in"));
 }
 
+/** True when reloading now loses nothing the user would miss: 首页 root with no sheet, menu or setup wizard open,
+ *  no text field in use. Anything else keeps the current page and leaves the update to the toast. */
+function idle(): boolean {
+  if (document.body.classList.contains("setup-mode") || depth() > 0) return false;
+  const a = document.activeElement as HTMLElement | null;
+  return !(a && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)));
+}
+
+/** Installed PWAs and pinned tabs can stay open for days: look for a new version this often while visible. */
+const CHECK_EVERY = 30 * 60_000;
+/** Before the first tap or key press after start-up, a found update is applied at once (it looks like part of loading). */
+const EARLY_MS = 10_000;
+
 function registerSW() {
   if (!("serviceWorker" in navigator) || !window.isSecureContext) return;
+  const sw = navigator.serviceWorker;
   window.addEventListener("load", async () => {
     try {
-      const reg = await navigator.serviceWorker.register("/sw.js", { scope: "/" });
-      const offer = (w: ServiceWorker) => toast(t("pwa.update"), t("pwa.reload"), () => w.postMessage("skipWaiting"));
-      if (reg.waiting && navigator.serviceWorker.controller) offer(reg.waiting);
+      // a page that had no controller yet (first visit) gets one when the first worker claims it: that is not an update
+      const hadController = !!sw.controller;
+      const t0 = Date.now();
+      let touched = false;
+      const touch = () => { touched = true; };
+      addEventListener("pointerdown", touch, { once: true, capture: true });
+      addEventListener("keydown", touch, { once: true, capture: true });
+
+      const reg = await sw.register("/sw.js", { scope: "/", updateViaCache: "none" });
+      let accepted = false;
+      const apply = (w: ServiceWorker) => { accepted = true; w.postMessage("skipWaiting"); };
+      /** A new worker is installed and waiting: take it now when that is harmless, otherwise offer the toast. */
+      const offer = (w: ServiceWorker) => {
+        if (!sw.controller) return;
+        const early = !touched && Date.now() - t0 < EARLY_MS;
+        if ((document.visibilityState === "hidden" || early) && idle()) { apply(w); return; }
+        toast(t("pwa.update"), t("pwa.reload"), () => apply(w));
+      };
+      if (reg.waiting) offer(reg.waiting);
       reg.addEventListener("updatefound", () => {
         const w = reg.installing; if (!w) return;
-        w.addEventListener("statechange", () => { if (w.state === "installed" && navigator.serviceWorker.controller) offer(w); });
+        w.addEventListener("statechange", () => { if (w.state === "installed") offer(w); });
       });
       let reloading = false;
-      navigator.serviceWorker.addEventListener("controllerchange", () => { if (!reloading) { reloading = true; location.reload(); } });
-      // installed PWAs can stay open for days: look for a new shell when the app comes back to the foreground
-      document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") reg.update().catch(() => {}); });
+      sw.addEventListener("controllerchange", () => {
+        if (reloading || !hadController) return;
+        // this tab accepted the update, or another tab did and nothing is in progress here: reload into the new version.
+        // Otherwise keep the page (its files stay cached until the next update) and offer the reload.
+        if (accepted || idle() || document.visibilityState === "hidden") { reloading = true; location.reload(); }
+        else toast(t("pwa.update"), t("pwa.reload"), () => { reloading = true; location.reload(); });
+      });
+      const check = () => { reg.update().catch(() => {}); };
+      document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "visible") check();
+        // leaving the app (switching away, locking the phone): the moment nobody sees a reload
+        else if (reg.waiting && idle()) apply(reg.waiting);
+      });
+      addEventListener("online", check);
+      setInterval(() => { if (document.visibilityState === "visible") check(); }, CHECK_EVERY);
     } catch (e) { console.warn("service worker", e); }
   });
 }
