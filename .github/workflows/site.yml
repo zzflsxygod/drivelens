@@ -1,0 +1,71 @@
+name: Website
+
+# Builds the landing page (site/ → site/dist) and deploys it to its own Cloudflare Pages project.
+#   - release tags (v*): build and deploy to Pages branch `main` (production)
+#   - manual run: build; deploy only with deploy=true
+#   - pull requests touching the site: build only (no secrets, nothing deployed)
+# Target project: repository variable CF_SITE_PROJECT (default: drivelens-site). This workflow never
+# deploys to the web app's project (CF_PAGES_PROJECT / drivelens-app); see web.yml for that.
+# Deploy is skipped when CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID are missing.
+# The token needs Account → Cloudflare Pages → Edit on the account that owns the project.
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      deploy:
+        description: "Deploy to the website's Pages project (production)"
+        type: boolean
+        default: false
+  pull_request:
+    paths: ["site/**", "docs/screenshots/**", "app/package.json", ".github/workflows/site.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: site-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 22 }
+
+      - name: Build site
+        run: |
+          node site/build.mjs
+          test -f site/dist/index.html
+          if grep -q '{{' site/dist/index.html; then echo "::error::unfilled placeholder in site/dist/index.html"; exit 1; fi
+          du -sh site/dist
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: DriveLens-site
+          path: site/dist/
+          if-no-files-found: error
+
+      - name: Deploy to Cloudflare Pages
+        if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.deploy)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          PROJECT: ${{ vars.CF_SITE_PROJECT || 'drivelens-site' }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::notice::CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID not set — skipping the website deploy (build is in the DriveLens-site artifact)"
+            exit 0
+          fi
+          if [ "$PROJECT" = "${{ vars.CF_PAGES_PROJECT || 'drivelens-app' }}" ]; then
+            echo "::error::CF_SITE_PROJECT points at the web app's Pages project ($PROJECT); refusing to deploy"
+            exit 1
+          fi
+          npx --yes wrangler@4.152.0 pages deploy site/dist --project-name "$PROJECT" --branch main --commit-dirty=true
