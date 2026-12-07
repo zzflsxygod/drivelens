@@ -825,6 +825,81 @@ function vampire(q: URLSearchParams) {
   });
 }
 
+// ---------------- day timeline (api_level 23), same rules as api/src/timeline.rs ----------------
+type TSeg = { start: number; end: number; kind: string; detail: Record<string, unknown> | null };
+function overlaySeg(base: TSeg[], a: TSeg): TSeg[] {
+  const out: TSeg[] = [];
+  for (const s of base) {
+    if (s.end <= a.start || s.start >= a.end) { out.push(s); continue; }
+    if (s.start < a.start) out.push({ ...s, end: a.start });
+    if (s.end > a.end) out.push({ ...s, start: a.end });
+  }
+  out.push(a);
+  return out.sort((x, y) => x.start - y.start || x.end - y.end);
+}
+function timeline(q: URLSearchParams) {
+  const tz = q.get("tz") || "UTC"; if (!validTz(tz)) return err(400, "unknown tz");
+  const raw = q.get("date");
+  let day = raw ?? ymd(db.now, tz);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return err(400, "date must be YYYY-MM-DD");
+  const [y, m, d] = day.split("-").map(Number);
+  const check = new Date(Date.UTC(y, m - 1, d));
+  if (check.getUTCFullYear() !== y || check.getUTCMonth() !== m - 1 || check.getUTCDate() !== d) return err(400, "date must be YYYY-MM-DD");
+  day = `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+  const next = new Date(Date.UTC(y, m - 1, d + 1));
+  const w0 = zoned(y, m, d, tz), dayEnd = zoned(next.getUTCFullYear(), next.getUTCMonth() + 1, next.getUTCDate(), tz);
+  const w1 = Math.min(dayEnd, db.now);
+  const MIN = 60e3;
+  let segs: TSeg[] = [];
+  let nDrives = 0, nCharges = 0;
+  if (w1 > w0) {
+    const first = Math.min(...db.drives.map(x => x.start));
+    // The demo car sleeps when parked: awake 5 min before a drive and 25 min after a drive or charge (as on Home),
+    // a short nightly wake-up around 03:00, and a 40-minute "offline" spell on some afternoons.
+    let st: TSeg[] = [{ start: Math.max(w0, first), end: w1, kind: "asleep", detail: null }];
+    const awake = (a: number, b: number) => { if (b > w0 && a < w1) st = overlaySeg(st, { start: Math.max(a, w0), end: Math.min(b, w1), kind: "online", detail: null }); };
+    for (let k = -1; k <= 1; k++) {
+      const t3 = zoned(y, m, d + k, tz) + 3 * 3600e3 + ((d + k) % 3) * 7 * MIN;
+      awake(t3, t3 + 12 * MIN);
+      if ((d + k) % 4 === 1) {
+        const off = zoned(y, m, d + k, tz) + 14 * 3600e3;
+        if (off + 40 * MIN > w0 && off < w1) st = overlaySeg(st, { start: Math.max(off, w0), end: Math.min(off + 40 * MIN, w1), kind: "offline", detail: null });
+      }
+    }
+    for (const x of db.drives) awake(x.start - 5 * MIN, x.end + 25 * MIN);
+    for (const c of db.charges) awake(c.start - 2 * MIN, c.end + 25 * MIN);
+    // gaps before the demo history starts are "unknown"
+    if (first > w0) st = overlaySeg(st, { start: w0, end: Math.min(first, w1), kind: "unknown", detail: null });
+    const acts: TSeg[] = [];
+    for (const c of db.charges) if (c.end > w0 && c.start < w1) {
+      nCharges++;
+      acts.push({ start: c.start, end: c.end, kind: "charge", detail: { charge_id: c.id, start_date: TS(c.start), end_date: TS(c.end), energy_kwh: r2(c.added),
+        address: place(c.addr, c.geo), start_soc: c.sl, end_soc: c.el, ongoing: false } });
+    }
+    for (const x of db.drives) if (x.end > w0 && x.start < w1) {
+      nDrives++;
+      acts.push({ start: x.start, end: x.end, kind: "drive", detail: { drive_id: x.id, start_date: TS(x.start), end_date: TS(x.end), distance_km: r1(x.distance),
+        start_address: place(x.sa, x.sg), end_address: place(x.ea, x.eg), start_soc: x.pos[0].battery_level, end_soc: x.pos[x.pos.length - 1].battery_level, ongoing: false } });
+    }
+    for (const a of acts.sort((p, r) => Number(p.kind === "drive") - Number(r.kind === "drive") || p.start - r.start))
+      st = overlaySeg(st, { ...a, start: Math.max(a.start, w0), end: Math.min(a.end, w1) });
+    for (const s of st) {
+      const last = segs[segs.length - 1];
+      if (last && last.kind === s.kind && last.end === s.start && !last.detail && !s.detail) last.end = s.end; else segs.push({ ...s });
+    }
+    segs = segs.filter(s => s.end > s.start);
+  }
+  const kinds = ["drive", "charge", "online", "asleep", "offline", "unknown"];
+  const minutes = Object.fromEntries(kinds.map(k => [k, Math.round(segs.filter(s => s.kind === k).reduce((n, s) => n + s.end - s.start, 0) / MIN)]));
+  let wakeups = 0;
+  for (let i = 1; i < segs.length; i++) if (segs[i - 1].kind === "asleep" && ["online", "drive", "charge"].includes(segs[i].kind)) wakeups++;
+  return ok({
+    date: day, timezone: tz, from: TS(w0), to: TS(dayEnd), until: TS(Math.max(w0, w1)),
+    summary: { minutes, wakeups, drives: nDrives, charges: nCharges },
+    segments: segs.map(s => ({ kind: s.kind, start: TS(s.start), end: TS(s.end), minutes: Math.round((s.end - s.start) / MIN), ...(s.detail ?? {}) })),
+  });
+}
+
 // ---------------- router ----------------
 export function handle(method: string, url: string, body: unknown): Res {
   if (!db) initDemo();
@@ -835,10 +910,10 @@ export function handle(method: string, url: string, body: unknown): Res {
   if (p === "/health") return ok(health());
   if (p === "/api/health") return ok(healthFull());
   if (p === "/api/cars" && M === "GET") return ok(cars());
-  if ((m = p.match(/^\/api\/cars\/(\d+)\/(status|last-activity|stats|months|report|trends|footprint|battery|vampire|charging-costs|year-review|tpms-history)$/))) {
+  if ((m = p.match(/^\/api\/cars\/(\d+)\/(status|last-activity|stats|months|report|trends|footprint|battery|vampire|charging-costs|year-review|tpms-history|timeline)$/))) {
     // the demo has a single car: any car id (e.g. one remembered from a real server) is answered as the demo car
     switch (m[2]) { case "status": return ok(status()); case "last-activity": return ok(lastActivity()); case "stats": return stats(q); case "months": return months(q);
-      case "report": return report(q); case "trends": return trends(q); case "footprint": return footprint(q); case "battery": return battery(q); case "vampire": return vampire(q); case "charging-costs": return chargingCosts(q); case "year-review": return yearReview(q); case "tpms-history": return tpmsHistory(q); }
+      case "report": return report(q); case "trends": return trends(q); case "footprint": return footprint(q); case "battery": return battery(q); case "vampire": return vampire(q); case "charging-costs": return chargingCosts(q); case "year-review": return yearReview(q); case "tpms-history": return tpmsHistory(q); case "timeline": return timeline(q); }
   }
   if (p === "/api/drives") {
     const raw = (q.get("q") ?? "").trim().slice(0, 100);
