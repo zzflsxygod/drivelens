@@ -33,6 +33,7 @@ mod phase2;
 mod insights;
 mod push;
 mod auth;
+mod timeline;
 
 #[derive(Clone)]
 struct AppState {
@@ -390,8 +391,8 @@ pub(crate) fn charge_select(costs: bool, al: &str) -> String {
 
 /// Bump when endpoints are added or changed (the app gates features on it).
 /// 3 = split home endpoints (v0.3.1) · 4 = charge power_kw (v0.3.2) · 5 = manual costs (v0.4.0)
-/// 6 = monthly report (v0.5.0) · 7 = JSON /health with version (v0.5.1) · 8 = journeys (v0.6.0) · 9 = dismiss suggestions (v0.6.1) · 10 = keyset paging + /cars/:id/months (v0.6.2) · 11 = journey cover, weather, speed bands (v0.7.0) · 12 = battery degradation, report footprint + 12-month trends (v0.9.0) · 13 = web push (v0.12.0) · 14 = TeslaMate-identical battery health, /battery `tm` (v0.13.0) · 15 = device auth: /api/auth/*, device tokens, pairing codes, read-only devices (v0.14.0) · 16 = place search (drives/journeys q) + car status TPMS (v0.15.0) · 17 = vampire drain parked SoC/range stats + optional push alert (unreleased) · 18 = charging cost stats: cross-month ¥/kWh, ¥/100 km, home/SuC/other (unreleased) · 19 = battery health trend rates/projections/spark on /battery `tm.trend` (unreleased) · 20 = year in review annual totals/highlights/YoY (unreleased) · 21 = TPMS history chart over positions (unreleased) · 22 = per-place charge category override: /api/addresses/categories, /api/addresses/:id/category, charge detail `category` / `charge_kind` (unreleased)
-pub(crate) const API_LEVEL: u32 = 22;
+/// 6 = monthly report (v0.5.0) · 7 = JSON /health with version (v0.5.1) · 8 = journeys (v0.6.0) · 9 = dismiss suggestions (v0.6.1) · 10 = keyset paging + /cars/:id/months (v0.6.2) · 11 = journey cover, weather, speed bands (v0.7.0) · 12 = battery degradation, report footprint + 12-month trends (v0.9.0) · 13 = web push (v0.12.0) · 14 = TeslaMate-identical battery health, /battery `tm` (v0.13.0) · 15 = device auth: /api/auth/*, device tokens, pairing codes, read-only devices (v0.14.0) · 16 = place search (drives/journeys q) + car status TPMS (v0.15.0) · 17 = vampire drain parked SoC/range stats + optional push alert (unreleased) · 18 = charging cost stats: cross-month ¥/kWh, ¥/100 km, home/SuC/other (unreleased) · 19 = battery health trend rates/projections/spark on /battery `tm.trend` (unreleased) · 20 = year in review annual totals/highlights/YoY (unreleased) · 21 = TPMS history chart over positions (unreleased) · 22 = per-place charge category override: /api/addresses/categories, /api/addresses/:id/category, charge detail `category` / `charge_kind` (v0.17.0) · 23 = day timeline: /cars/:id/timeline (drive / charge / awake / asleep / offline segments of one local day) (unreleased)
+pub(crate) const API_LEVEL: u32 = 23;
 
 /// Unauthenticated and DB-free (cheap; also used as the container health/version probe).
 /// {items, next_cursor} when ?paged=true, else the plain array (old clients).
@@ -930,7 +931,7 @@ mod auth_tests {
     /// drive / charge / address selects (journey detail, charge cost, place alias) and get_charge. Idempotent:
     /// existing tables (e.g. testdata/schema.sql) are left alone, and the seed rows (TM_SEED, obviously fictional) are
     /// only added when no usable row exists. Test databases only — DriveLens itself never writes to these tables.
-    const TM_TABLES: [&str; 8] = [
+    const TM_TABLES: [&str; 9] = [
         "CREATE TABLE IF NOT EXISTS public.cars (id smallserial PRIMARY KEY, name text, model varchar(255), marketing_name varchar(255),
             vin text, efficiency double precision, display_priority smallint NOT NULL DEFAULT 1)",
         "CREATE TABLE IF NOT EXISTS public.addresses (id serial PRIMARY KEY, display_name varchar(512), name varchar(255),
@@ -955,6 +956,9 @@ mod auth_tests {
             ideal_battery_range_km numeric(6,2) NOT NULL, charging_process_id int NOT NULL REFERENCES public.charging_processes(id))",
         // read by the report's charge classification (report::charges_sql); also added to test tables made by older fixtures
         "ALTER TABLE public.charges ADD COLUMN IF NOT EXISTS fast_charger_brand varchar(255), ADD COLUMN IF NOT EXISTS fast_charger_type varchar(255)",
+        // read by the day timeline (TeslaMate's column is an enum; the API reads it as text)
+        "CREATE TABLE IF NOT EXISTS public.states (id serial PRIMARY KEY, state varchar(16) NOT NULL, start_date timestamp NOT NULL,
+            end_date timestamp, car_id smallint NOT NULL REFERENCES public.cars(id))",
     ];
     const TM_SEED: [&str; 6] = [
         "INSERT INTO public.cars (name, model, efficiency) SELECT 'Test Car', '3', 0.15 WHERE NOT EXISTS (SELECT 1 FROM public.cars)",
@@ -1061,7 +1065,7 @@ mod auth_tests {
         use tower::ServiceExt;
         let routes = [("GET", "/api/health"), ("GET", "/api/cars"), ("GET", "/api/cars/1/summary"), ("GET", "/api/cars/1/status"),
             ("GET", "/api/cars/1/last-activity"), ("GET", "/api/cars/1/stats"), ("GET", "/api/cars/1/report"), ("GET", "/api/cars/1/trends"),
-            ("GET", "/api/cars/1/footprint"), ("GET", "/api/cars/1/battery"), ("GET", "/api/cars/1/vampire"), ("GET", "/api/cars/1/charging-costs"), ("GET", "/api/cars/1/year-review"), ("GET", "/api/cars/1/tpms-history"), ("GET", "/api/charges"), ("GET", "/api/charges/1"),
+            ("GET", "/api/cars/1/footprint"), ("GET", "/api/cars/1/battery"), ("GET", "/api/cars/1/vampire"), ("GET", "/api/cars/1/charging-costs"), ("GET", "/api/cars/1/year-review"), ("GET", "/api/cars/1/tpms-history"), ("GET", "/api/cars/1/timeline"), ("GET", "/api/charges"), ("GET", "/api/charges/1"),
             ("PUT", "/api/charges/1/cost"), ("DELETE", "/api/charges/1/cost"), ("GET", "/api/drives"), ("GET", "/api/cars/1/months"),
             ("GET", "/api/journeys"), ("POST", "/api/journeys"), ("GET", "/api/journeys/suggestions"), ("POST", "/api/journeys/suggestions/dismiss"),
             ("DELETE", "/api/journeys/suggestions/dismissed"), ("GET", "/api/journeys/1"), ("PATCH", "/api/journeys/1"), ("DELETE", "/api/journeys/1"),
@@ -1093,7 +1097,7 @@ mod auth_tests {
         let res = app.oneshot(axum::http::Request::builder().uri("/health").body(axum::body::Body::empty()).unwrap()).await.unwrap();
         assert_eq!(res.status(), StatusCode::OK);
         let body = axum::body::to_bytes(res.into_body(), 1 << 16).await.unwrap();
-        assert!(String::from_utf8_lossy(&body).contains("\"api_level\":22"));
+        assert!(String::from_utf8_lossy(&body).contains("\"api_level\":23"));
     }
 
     /// GET /api/auth/me without device auth: owner, device_auth false, mode full.
@@ -1366,6 +1370,57 @@ mod auth_tests {
         assert!(j["summary"]["end_address"].is_null(), "{j}");
         assert_eq!(send(&app, "DELETE", &format!("/api/journeys/{}", j["id"]), Some(key), None).await.0, StatusCode::NO_CONTENT);
     }
+
+    /// Day timeline: states of a car of its own, cut by one drive and one charge; the day is read in a time zone 9 h
+    /// ahead of UTC, so the window is 2003-03-02 15:00 – 2003-03-03 15:00 UTC.
+    #[tokio::test]
+    async fn db_timeline() {
+        let Ok(url) = std::env::var("DRIVELENS_TEST_DATABASE_URL") else { eprintln!("db_timeline skipped: DRIVELENS_TEST_DATABASE_URL is not set"); return };
+        let db = test_db(&url).await;
+        let key = "test-owner-key-timeline-0123456789abcdef";
+        let app = router(test_state(db.clone(), auth::AuthState::init(db.clone(), key, auth::OwnerKeyMode::Full).await));
+        let car: i32 = sqlx::query_scalar("INSERT INTO public.cars (name, model) VALUES ('Timeline Test Car', '3') RETURNING id::int4")
+            .fetch_one(&db).await.unwrap();
+        let addr: i32 = sqlx::query_scalar("INSERT INTO public.addresses (display_name, name, city) VALUES ('Timeline Place', 'Timeline Place', 'Testville') RETURNING id")
+            .fetch_one(&db).await.unwrap();
+        let pos: i32 = sqlx::query_scalar("INSERT INTO public.positions (date, latitude, longitude, battery_level, car_id)
+            VALUES ('2003-03-03 00:00:00', 0.0003, 0.0003, 70, $1) RETURNING id").bind(car).fetch_one(&db).await.unwrap();
+        for (st, a, b) in [("asleep", "2003-03-02 10:00:00", "2003-03-02 23:00:00"), ("online", "2003-03-02 23:00:00", "2003-03-03 03:00:00"),
+                           ("asleep", "2003-03-03 03:00:00", "2003-03-03 06:00:00"), ("offline", "2003-03-03 06:00:00", "2003-03-03 07:00:00")] {
+            // a literal (not a text parameter), so it fits TeslaMate's enum column as well as the fixture's varchar
+            sqlx::query(&format!("INSERT INTO public.states (state, start_date, end_date, car_id) VALUES ('{st}', $1::timestamp, $2::timestamp, $3)"))
+                .bind(a).bind(b).bind(car as i16).execute(&db).await.unwrap();
+        }
+        let drive: i64 = sqlx::query_scalar("INSERT INTO public.drives (start_date, end_date, distance, duration_min, car_id,
+                start_address_id, end_address_id, start_position_id, end_position_id)
+            VALUES ('2003-03-03 00:00:00', '2003-03-03 01:00:00', 42.04, 60, $1, $2, $2, $3, $3) RETURNING id::int8")
+            .bind(car).bind(addr).bind(pos).fetch_one(&db).await.unwrap();
+        let charge: i64 = sqlx::query_scalar("INSERT INTO public.charging_processes (start_date, end_date, charge_energy_added, start_battery_level,
+                end_battery_level, duration_min, car_id, position_id, address_id)
+            VALUES ('2003-03-03 01:30:00', '2003-03-03 02:30:00', 12.5, 40, 60, 60, $1, $2, $3) RETURNING id::int8")
+            .bind(car).bind(pos).bind(addr).fetch_one(&db).await.unwrap();
+
+        let (st, t) = send(&app, "GET", &format!("/api/cars/{car}/timeline?date=2003-03-03&tz=Asia/Tokyo"), Some(key), None).await;
+        assert_eq!(st, StatusCode::OK, "{t}");
+        assert_eq!((t["from"].as_str(), t["to"].as_str()), (Some("2003-03-02T15:00:00Z"), Some("2003-03-03T15:00:00Z")), "{t}");
+        let segs: Vec<(String, String, String)> = t["segments"].as_array().unwrap().iter()
+            .map(|s| (s["kind"].as_str().unwrap().into(), s["start"].as_str().unwrap()[11..16].into(), s["end"].as_str().unwrap()[11..16].into())).collect();
+        let want = [("asleep", "15:00", "23:00"), ("online", "23:00", "00:00"), ("drive", "00:00", "01:00"), ("online", "01:00", "01:30"),
+                    ("charge", "01:30", "02:30"), ("online", "02:30", "03:00"), ("asleep", "03:00", "06:00"), ("offline", "06:00", "07:00"), ("unknown", "07:00", "15:00")];
+        assert_eq!(segs, want.map(|(a, b, c)| (a.to_string(), b.to_string(), c.to_string())).to_vec(), "{t}");
+        let d = &t["segments"][2];
+        assert_eq!((d["drive_id"].as_i64(), d["distance_km"].as_f64(), d["start_address"].as_str()), (Some(drive), Some(42.0), Some("Timeline Place, Testville")), "{d}");
+        let c = &t["segments"][4];
+        assert_eq!((c["charge_id"].as_i64(), c["energy_kwh"].as_f64(), c["start_soc"].as_i64(), c["end_soc"].as_i64()), (Some(charge), Some(12.5), Some(40), Some(60)), "{c}");
+        let m = &t["summary"]["minutes"];
+        assert_eq!((m["asleep"].as_i64(), m["online"].as_i64(), m["drive"].as_i64(), m["charge"].as_i64(), m["offline"].as_i64(), m["unknown"].as_i64()),
+                   (Some(660), Some(120), Some(60), Some(60), Some(60), Some(480)), "{t}");
+        assert_eq!((t["summary"]["wakeups"].as_i64(), t["summary"]["drives"].as_i64(), t["summary"]["charges"].as_i64()), (Some(1), Some(1), Some(1)), "{t}");
+        // bad input, unknown car
+        assert_eq!(send(&app, "GET", &format!("/api/cars/{car}/timeline?date=2003-02-30"), Some(key), None).await.0, StatusCode::BAD_REQUEST);
+        assert_eq!(send(&app, "GET", &format!("/api/cars/{car}/timeline?tz=Nowhere/City"), Some(key), None).await.0, StatusCode::BAD_REQUEST);
+        assert_eq!(send(&app, "GET", "/api/cars/32000/timeline", Some(key), None).await.0, StatusCode::NOT_FOUND);
+    }
 }
 
 /// All routes. /api/* except /api/auth/pair go through the auth middleware (`route_layer` only wraps the routes
@@ -1387,6 +1442,7 @@ fn router(state: AppState) -> Router {
         .route("/cars/{id}/charging-costs", get(report::charging_costs))
         .route("/cars/{id}/year-review", get(report::year_review))
         .route("/cars/{id}/tpms-history", get(summary::tpms_history))
+        .route("/cars/{id}/timeline", get(timeline::timeline))
         .route("/charges", get(charges_route))
         .route("/charges/{id}", get(get_charge))
         .route("/charges/{id}/cost", put(put_cost).delete(delete_cost))

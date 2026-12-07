@@ -469,7 +469,7 @@ pub struct VampirePeriod {
 /// Charge interval for the pure bucketer: (start, end, start_soc, end_soc, start_rated, end_rated).
 pub type VampireCharge = (String, String, Option<i32>, Option<i32>, Option<f64>, Option<f64>);
 
-fn parse_ts(s: &str) -> Option<i64> {
+pub(crate) fn parse_ts(s: &str) -> Option<i64> {
     // Accept "YYYY-MM-DD HH:MM:SS" (TeslaMate naive UTC) or "YYYY-MM-DDTHH:MM:SSZ".
     let t = s.trim().replace('T', " ").trim_end_matches('Z').to_string();
     let b = t.as_bytes();
@@ -492,7 +492,7 @@ fn parse_ts(s: &str) -> Option<i64> {
     Some(days * 86400 + h * 3600 + mi * 60 + se)
 }
 
-fn fmt_ts(secs: i64) -> String {
+pub(crate) fn fmt_ts(secs: i64) -> String {
     let (days, sod) = (secs.div_euclid(86400), secs.rem_euclid(86400));
     let h = sod / 3600; let mi = (sod % 3600) / 60; let se = sod % 60;
     // civil_from_days (Howard Hinnant)
