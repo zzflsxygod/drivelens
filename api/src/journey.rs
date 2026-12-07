@@ -239,7 +239,9 @@ pub async fn set_drives(State(s): State<AppState>, Path(id): Path<i64>, Json(b):
 }
 
 #[derive(Serialize, Default)]
-struct Money { currency: String, amount: f64 }
+/// `currency` is null when neither the session nor its location knows it; the app formats it in the user's
+/// default currency, like the charge rows (no implicit JPY).
+struct Money { currency: Option<String>, amount: f64 }
 #[derive(Serialize)]
 struct Stop {
     after_drive_id: i64, before_drive_id: i64, start_date: Option<String>, end_date: Option<String>, duration_min: i64,
@@ -305,7 +307,7 @@ async fn detail(s: &AppState, id: i64) -> Result<Response, ApiError> {
     for c in &charges {
         sm.charged_kwh += c.charge_energy_added.unwrap_or(0.0); sm.charge_count += 1;
         if let Some(a) = c.cost {
-            let cur = c.currency.clone().or(c.default_currency.clone()).unwrap_or_else(|| "JPY".into());
+            let cur = c.currency.clone().or(c.default_currency.clone());
             match sm.costs.iter_mut().find(|m| m.currency == cur) { Some(m) => m.amount += a, None => sm.costs.push(Money { currency: cur, amount: a }) }
         }
     }
