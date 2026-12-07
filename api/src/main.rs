@@ -371,7 +371,7 @@ pub(crate) fn charge_select(costs: bool, al: &str) -> String {
     format!(
         r#"SELECT cp.id::int8 AS id, cp.car_id::int8 AS car_id,
           to_char(cp.start_date, '{TS}') AS start_date, to_char(cp.end_date, '{TS}') AS end_date,
-          COALESCE(al.name, g.name, CONCAT_WS(', ', COALESCE(a.name, NULLIF(CONCAT_WS(' ', a.road, a.house_number), '')), a.city)) AS address,
+          COALESCE(al.name, g.name, NULLIF(CONCAT_WS(', ', COALESCE(a.name, NULLIF(CONCAT_WS(' ', a.road, a.house_number), '')), a.city), '')) AS address,
           g.name AS geofence, cp.address_id::int8 AS address_id, al.name AS alias,
           p.latitude::float8 AS latitude, p.longitude::float8 AS longitude,
           cp.charge_energy_added::float8 AS charge_energy_added,
@@ -501,8 +501,8 @@ pub(crate) fn drive_select(journeys: bool, al: &str) -> String {
     format!(
         r#"SELECT d.id::int8 AS id, d.car_id::int8 AS car_id,
              to_char(d.start_date, '{TS}') AS start_date, to_char(d.end_date, '{TS}') AS end_date,
-             COALESCE(sal.name, gs.name, CONCAT_WS(', ', COALESCE(sa.name, NULLIF(CONCAT_WS(' ', sa.road, sa.house_number), '')), sa.city)) AS start_address,
-             COALESCE(eal.name, ge.name, CONCAT_WS(', ', COALESCE(ea.name, NULLIF(CONCAT_WS(' ', ea.road, ea.house_number), '')), ea.city)) AS end_address,
+             COALESCE(sal.name, gs.name, NULLIF(CONCAT_WS(', ', COALESCE(sa.name, NULLIF(CONCAT_WS(' ', sa.road, sa.house_number), '')), sa.city), '')) AS start_address,
+             COALESCE(eal.name, ge.name, NULLIF(CONCAT_WS(', ', COALESCE(ea.name, NULLIF(CONCAT_WS(' ', ea.road, ea.house_number), '')), ea.city), '')) AS end_address,
              d.start_address_id::int8 AS start_address_id, d.end_address_id::int8 AS end_address_id,
              sal.name AS start_alias, eal.name AS end_alias,
              d.distance::float8 AS distance_km, d.duration_min::int4 AS duration_min, d.speed_max::int4 AS speed_max,
@@ -1327,6 +1327,44 @@ mod auth_tests {
         assert_eq!((st, body), (StatusCode::UNAUTHORIZED, serde_json::json!({"error": "unauthorized"})));
         assert_eq!(send(&app, "DELETE", "/api/auth/devices/current", Some(&t), None).await.0, StatusCode::NO_CONTENT);
         assert_eq!(send(&app, "GET", "/api/cars", Some(&t), None).await.0, StatusCode::UNAUTHORIZED, "revoked = 401");
+    }
+
+    /// Needs DRIVELENS_TEST_DATABASE_URL (see db_device_flow). api-records CB-3 / api-summary CB-3: a place with no
+    /// alias, geofence or address parts is `null`, not `""`. api-journeys CB-3: a journey cost whose currency is
+    /// unknown keeps `currency: null` (the app's default currency) instead of falling back to JPY.
+    #[tokio::test]
+    async fn db_unnamed_place_and_unknown_currency() {
+        let Ok(url) = std::env::var("DRIVELENS_TEST_DATABASE_URL") else { eprintln!("db_unnamed_place_and_unknown_currency skipped: DRIVELENS_TEST_DATABASE_URL is not set"); return };
+        let db = test_db(&url).await;
+        let key = "test-owner-key-place-0123456789abcdef";
+        let app = router(test_state(db.clone(), auth::AuthState::init(db.clone(), key, auth::OwnerKeyMode::Full).await));
+        // fixture rows of a car of its own (fictional; the position is outside every currency box, no country)
+        let car: i64 = sqlx::query_scalar("INSERT INTO public.cars (name, model) VALUES ('Unnamed Place Car', '3') RETURNING id::int8")
+            .fetch_one(&db).await.unwrap();
+        let addr: i32 = sqlx::query_scalar("INSERT INTO public.addresses (display_name) VALUES (NULL) RETURNING id").fetch_one(&db).await.unwrap();
+        let pos: i32 = sqlx::query_scalar("INSERT INTO public.positions (date, latitude, longitude, car_id)
+            VALUES ('2002-02-02 10:00:00', 0.0002, 0.0002, $1) RETURNING id").bind(car as i32).fetch_one(&db).await.unwrap();
+        let drive: i64 = sqlx::query_scalar("INSERT INTO public.drives (start_date, end_date, distance, duration_min, car_id,
+                start_address_id, end_address_id, start_position_id, end_position_id)
+            VALUES ('2002-02-02 10:00:00', '2002-02-02 11:00:00', 30, 60, $1, $2, $2, $3, $3) RETURNING id::int8")
+            .bind(car as i32).bind(addr).bind(pos).fetch_one(&db).await.unwrap();
+        sqlx::query("INSERT INTO public.charging_processes (start_date, end_date, charge_energy_added, duration_min, car_id, position_id, address_id, cost)
+            VALUES ('2002-02-02 10:20:00', '2002-02-02 10:40:00', 8, 20, $1, $2, $3, 500)")
+            .bind(car as i32).bind(pos).bind(addr).execute(&db).await.unwrap();
+
+        let (st, d) = send(&app, "GET", &format!("/api/drives?car_id={car}"), Some(key), None).await;
+        assert_eq!(st, StatusCode::OK, "{d}");
+        let row = d.as_array().unwrap().iter().find(|r| r["id"] == drive).unwrap_or_else(|| panic!("drive listed: {d}"));
+        assert!(row["start_address"].is_null() && row["end_address"].is_null(), "empty place = null: {row}");
+        let (st, a) = send(&app, "GET", &format!("/api/cars/{car}/last-activity"), Some(key), None).await;
+        assert_eq!(st, StatusCode::OK, "{a}");
+        assert!(a["location"].is_object() && a["location"]["name"].is_null(), "location name null: {a}");
+
+        let (st, j) = send(&app, "POST", "/api/journeys", Some(key), Some(serde_json::json!({"name": "currency test", "drive_ids": [drive]}))).await;
+        assert_eq!(st, StatusCode::OK, "{j}");
+        assert_eq!(j["summary"]["costs"], serde_json::json!([{"currency": null, "amount": 500.0}]), "{j}");
+        assert!(j["summary"]["end_address"].is_null(), "{j}");
+        assert_eq!(send(&app, "DELETE", &format!("/api/journeys/{}", j["id"]), Some(key), None).await.0, StatusCode::NO_CONTENT);
     }
 }
 
