@@ -900,6 +900,47 @@ function timeline(q: URLSearchParams) {
   });
 }
 
+// ---------------- frequent places (api_level 24), same rules as api/src/places.rs ----------------
+function places(q: URLSearchParams) {
+  const sort = q.get("sort") ?? "visits";
+  if (!["visits", "stay", "charges"].includes(sort)) return err(400, "sort must be visits, stay or charges");
+  const rawDays = q.get("days"), days = rawDays == null ? null : Number(rawDays);
+  if (days != null && !(Number.isInteger(days) && days >= 1 && days <= 36500)) return err(400, "days must be 1-36500");
+  const limit = Math.min(200, Math.max(1, Number(q.get("limit") ?? 50) || 50));
+  const only = q.get("address_id") == null ? null : Number(q.get("address_id"));
+  const since = days == null ? -Infinity : db.now - days * 86400e3;
+  type P = { aid: number; arrivals: number; stay: number; stays: number; charges: number; kwh: number; first: number; last: number; lastArr: number; geo: number | null; lat: number | null; lng: number | null };
+  const by = new Map<number, P>();
+  const get = (aid: number) => { let x = by.get(aid); if (!x) by.set(aid, x = { aid, arrivals: 0, stay: 0, stays: 0, charges: 0, kwh: 0, first: Infinity, last: -Infinity, lastArr: -Infinity, geo: null, lat: null, lng: null }); return x; };
+  const drives = [...db.drives].sort((a, b) => a.start - b.start || a.id - b.id);
+  drives.forEach((d, i) => {
+    if (d.end < since || (only != null && d.ea !== only)) return;
+    const x = get(d.ea), next = drives[i + 1];
+    x.arrivals++;
+    if (next && next.start > d.end) { x.stay += (next.start - d.end) / 60e3; x.stays++; }
+    x.first = Math.min(x.first, d.end); x.last = Math.max(x.last, d.end);
+    if (d.end > x.lastArr) { const e = d.pos[d.pos.length - 1]; x.lastArr = d.end; x.geo = d.eg; x.lat = e.lat; x.lng = e.lng; }
+  });
+  for (const c of db.charges) {
+    if (c.start < since || (only != null && c.addr !== only)) continue;
+    const x = get(c.addr);
+    x.charges++; x.kwh += c.added;
+    x.first = Math.min(x.first, c.start); x.last = Math.max(x.last, c.start);
+    if (x.lastArr === -Infinity) { x.geo = c.geo; x.lat = c.lat; x.lng = c.lng; }
+  }
+  const rows = [...by.values()].map(x => ({ ...x, stay: Math.floor(x.stay) }));
+  const key: Record<string, (a: P, b: P) => number> = {
+    visits: (a, b) => b.arrivals - a.arrivals || b.stay - a.stay,
+    stay: (a, b) => b.stay - a.stay || b.arrivals - a.arrivals,
+    charges: (a, b) => b.charges - a.charges || b.kwh - a.kwh,
+  };
+  rows.sort((a, b) => key[sort](a, b) || b.last - a.last || a.aid - b.aid);
+  return ok({ days, sort, total: rows.length, places: rows.slice(0, limit).map(x => ({
+    address_id: x.aid, name: place(x.aid, x.geo), alias: aliasOf(x.aid), geofence: geo(x.geo)?.name ?? null, city: addr(x.aid)?.city ?? null,
+    lat: x.lat, lng: x.lng, arrivals: x.arrivals, stay_min: x.stay, avg_stay_min: x.stays ? Math.floor(x.stay / x.stays) : null,
+    charges: x.charges, energy_kwh: r1(x.kwh), first_visit: TS(x.first), last_visit: TS(x.last) })) });
+}
+
 // ---------------- router ----------------
 export function handle(method: string, url: string, body: unknown): Res {
   if (!db) initDemo();
@@ -910,14 +951,16 @@ export function handle(method: string, url: string, body: unknown): Res {
   if (p === "/health") return ok(health());
   if (p === "/api/health") return ok(healthFull());
   if (p === "/api/cars" && M === "GET") return ok(cars());
-  if ((m = p.match(/^\/api\/cars\/(\d+)\/(status|last-activity|stats|months|report|trends|footprint|battery|vampire|charging-costs|year-review|tpms-history|timeline)$/))) {
+  if ((m = p.match(/^\/api\/cars\/(\d+)\/(status|last-activity|stats|months|report|trends|footprint|battery|vampire|charging-costs|year-review|tpms-history|timeline|places)$/))) {
     // the demo has a single car: any car id (e.g. one remembered from a real server) is answered as the demo car
     switch (m[2]) { case "status": return ok(status()); case "last-activity": return ok(lastActivity()); case "stats": return stats(q); case "months": return months(q);
-      case "report": return report(q); case "trends": return trends(q); case "footprint": return footprint(q); case "battery": return battery(q); case "vampire": return vampire(q); case "charging-costs": return chargingCosts(q); case "year-review": return yearReview(q); case "tpms-history": return tpmsHistory(q); case "timeline": return timeline(q); }
+      case "report": return report(q); case "trends": return trends(q); case "footprint": return footprint(q); case "battery": return battery(q); case "vampire": return vampire(q); case "charging-costs": return chargingCosts(q); case "year-review": return yearReview(q); case "tpms-history": return tpmsHistory(q); case "timeline": return timeline(q); case "places": return places(q); }
   }
   if (p === "/api/drives") {
     const raw = (q.get("q") ?? "").trim().slice(0, 100);
     let rows = db.drives;
+    const aid = q.get("address_id");
+    if (aid != null) rows = rows.filter(d => d.sa === Number(aid) || d.ea === Number(aid));
     if (raw) {
       const needle = raw.toLowerCase();
       rows = rows.filter(d => {
@@ -930,7 +973,7 @@ export function handle(method: string, url: string, body: unknown): Res {
   }
   if ((m = p.match(/^\/api\/drives\/(\d+)$/))) { const d = driveById(Number(m[1])); return d ? ok(driveJson(d)) : err(404, "not found"); }
   if ((m = p.match(/^\/api\/drives\/(\d+)\/path$/))) return drivePath(Number(m[1]));
-  if (p === "/api/charges") return list(db.charges, q, chargeJson);
+  if (p === "/api/charges") { const aid = q.get("address_id"); return list(aid == null ? db.charges : db.charges.filter(c => c.addr === Number(aid)), q, chargeJson); }
   if ((m = p.match(/^\/api\/charges\/(\d+)$/))) { const c = chargeById(Number(m[1])); return c ? ok({ ...chargeJson(c), ...sessionKind(c), points: chargePoints(c) }) : err(404, "not found"); }
   if ((m = p.match(/^\/api\/charges\/(\d+)\/cost$/))) {
     const c = chargeById(Number(m[1])); if (!c) return err(404, "charge not found");
