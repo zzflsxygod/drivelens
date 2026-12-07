@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Drives tab (drive list with multi-select) + journeys: list, suggestions, detail, editing.
-import { api, fmtMoney, loadSettings, saveSettings, type Drive, type Charge } from "./api";
+import { api, defaultCurrency, fmtMoney, loadSettings, saveSettings, type Drive, type Charge } from "./api";
 import { ic } from "./icons";
 import { DriveMap, speedColorToolsHtml, bindSpeedColorToggle, effectiveTheme } from "./map";
 import { infiniteList, monthLabel } from "./infinite";
@@ -32,7 +32,8 @@ export interface Ctx {
   /** false on a read-only device (device auth): no create / edit / delete / cover / dismiss entry points */
   canWrite(): boolean;
 }
-export interface Money { currency: string; amount: number }
+/** `currency` is null when the server could not tell it (API ≥ 0.17.1; older servers sent "JPY"). */
+export interface Money { currency: string | null; amount: number }
 export interface JourneyRow { id: number; car_id: number; name: string; note: string | null; start_date: string | null; end_date: string | null;
   start_address: string | null; end_address: string | null; drive_count: number; distance_km: number | null; duration_min: number | null; energy_kwh: number | null }
 interface Stop { after_drive_id: number; before_drive_id: number; start_date: string; end_date: string; duration_min: number;
@@ -51,6 +52,15 @@ const fmtTime = (iso: string) => fmtT(iso);
 /** Server suggestion names end in "（往返）" for round trips: localize that suffix. */
 const sgName = (name: string) => name.endsWith("（往返）") ? name.slice(0, -4) + t("sg.round") : name;
 const n = (v: number | null | undefined, d = 1) => v == null ? "—" : v.toFixed(d);
+/** Unknown currency (null) means the user's default currency, as for the charge rows: merge it into that total. */
+const mergeCosts = (l: Money[]): Money[] => {
+  const out: Money[] = [];
+  for (const m of l) {
+    const cur = m.currency ?? defaultCurrency(), hit = out.find(x => x.currency === cur);
+    if (hit) hit.amount = Math.round((hit.amount + m.amount) * 100) / 100; else out.push({ currency: cur, amount: m.amount });
+  }
+  return out;
+};
 const costTxt = (l: Money[]) => l.length ? l.map(m => fmtMoney(m.amount, m.currency)).join(" + ") : "—";
 const badge = (d: Drive) => d.journey_id ? `<span class="jbadge" title="${esc(d.journey_name)}">${ic("compass")} ${esc(d.journey_name)}</span>` : "";
 const err = (e: unknown) => `<div class="error card-error">${ic("alert")} ${esc((e as Error).message)} <button class="retry">${t("common.retry")}</button></div>`;
@@ -366,6 +376,7 @@ export async function showJourney(ctx: Ctx, id: number) {
   let j: Journey;
   try { j = await api<Journey>(`/api/journeys/${id}`); }
   catch (e) { v.innerHTML = `<button class="back">${t("common.back")}</button>${err(e)}`; (v.querySelector(".back") as HTMLElement).onclick = () => showJourneys(ctx); bindRetry(v, () => showJourney(ctx, id)); return; }
+  j.summary.costs = mergeCosts(j.summary.costs);
   const s = j.summary, self = () => showJourney(ctx, id);
   const pathP = api<JPath>(`/api/journeys/${id}/path`);   // shared with the summary card
   pathP.catch(() => { /* shown in the elevation section */ });

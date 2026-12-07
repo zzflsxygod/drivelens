@@ -904,7 +904,7 @@ async function showHome() {
     const p = data.status?.position;
     if (!data.status) return;
     if (p?.latitude == null || p.longitude == null) { sec("map").innerHTML = ""; return; }
-    const title = `<div class="section-title"><span>${esc(data.activity?.location?.name ?? t("home.lastPos"))}</span><span class="muted">${p.date ? ago(p.date) : ""}</span></div>`;
+    const title = `<div class="section-title"><span>${esc(data.activity?.location?.name || t("home.lastPos"))}</span><span class="muted">${p.date ? ago(p.date) : ""}</span></div>`;
     const existing = document.getElementById("map");
     if (existing) { sec("map").querySelector(".section-title")!.outerHTML = title; return; }
     sec("map").innerHTML = `${title}<div id="map" class="small"><div class="map-ph sk"></div></div>`;

@@ -226,7 +226,13 @@ export async function showBattery(view: HTMLElement, carId: number, back: () => 
   (view.querySelector(".back") as HTMLElement).onclick = back;
   let b: Battery;
   try { b = await api<Battery>(`/api/cars/${carId}/battery?tz=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC")}`); }
-  catch (e) { view.insertAdjacentHTML("beforeend", `<div class="error">${ic("alert")} ${esc((e as Error).message)}</div>`); return; }
+  catch (e) {
+    // replace "Loading…" with the error and offer Retry (like the report page)
+    view.querySelector(".muted")?.remove();
+    view.insertAdjacentHTML("beforeend", `<div class="error card-error">${ic("alert")} ${esc((e as Error).message)} <button class="retry">${t("common.retry")}</button></div>`);
+    (view.querySelector(".retry") as HTMLElement).onclick = () => { showBattery(view, carId, back, car); };
+    return;
+  }
   const v = tmView(b, carId);
   if (v) { tmPage(view, b, v, carId, back, car); return; }
   const bl = baseline(b, car, carId)!;

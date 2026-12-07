@@ -104,7 +104,7 @@ export function bandsHTML(r: { bands: Band[]; method: string }) {
 
 // ---------------- share card ----------------
 export interface CardData { title: string; dateText: string; days: number; distance_km: number; energy_kwh: number; wh_km: number | null;
-  costs: { currency: string; amount: number }[]; drives: number; charges: number; from: string; to: string;
+  costs: { currency: string | null; amount: number }[]; drives: number; charges: number; from: string; to: string;
   image: string | null; route: [number, number][] }
 
 function loadImg(src: string) { return new Promise<HTMLImageElement>((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = src; }); }
