@@ -127,7 +127,7 @@ const categoryJson = (id: number, c: { category: Kind; at: number }) =>
   ({ address_id: id, category: c.category, original_name: addr(id)?.name ?? null, updated_at: TS(c.at) });
 type Money = { currency: string; amount: number };
 function addMoney(v: Money[], cur: string, a: number) { const m = v.find(x => x.currency === cur); if (m) m.amount += a; else { v.push({ currency: cur, amount: a }); v.sort((x, y) => x.currency.localeCompare(y.currency)); } }
-const roundMoney = (v: Money[]) => v.forEach(m => m.amount = r2(m.amount));
+const roundMoney = (v: { amount: number }[]) => v.forEach(m => m.amount = r2(m.amount));
 const byStartDesc = <T extends { start: number; id: number }>(a: T, b: T) => b.start - a.start || b.id - a.id;
 
 // ---------------- endpoints ----------------
@@ -615,10 +615,10 @@ function journeyDetail(id: number): Res {
   const candidates = t0 != null && t1 != null ? db.drives.filter(d => d.start >= t0 - 864e5 && d.start <= t1 + 864e5 && !j.drive_ids.includes(d.id)).sort((a, b) => a.start - b.start).map(driveJson) : [];
   const sm = { start_date: drives[0]?.start_date ?? null, end_date: drives[drives.length - 1]?.end_date ?? null, start_address: drives[0]?.start_address ?? null, end_address: drives[drives.length - 1]?.end_address ?? null,
     distance_km: 0, driving_min: 0, stop_min: 0, elapsed_min: ds.length ? Math.floor((Math.floor(ds[ds.length - 1].end / 1000) - Math.floor(ds[0].start / 1000)) / 60) : 0, energy_used_kwh: 0, charged_kwh: 0, charge_count: 0,
-    costs: [] as Money[], efficiency_wh_km: null as number | null, speed_max: null as number | null };
+    costs: [] as { currency: string | null; amount: number }[], efficiency_wh_km: null as number | null, speed_max: null as number | null };
   for (const d of drives) { sm.distance_km += d.distance_km; sm.driving_min += d.duration_min; sm.energy_used_kwh += Math.max(0, d.energy_kwh); sm.speed_max = Math.max(sm.speed_max ?? 0, d.speed_max); }
   sm.stop_min = Math.max(0, sm.elapsed_min - sm.driving_min);
-  for (const c of charges) { sm.charged_kwh += c.charge_energy_added; sm.charge_count++; if (c.cost != null) { const cur = c.currency ?? c.default_currency ?? "JPY"; const m = sm.costs.find(x => x.currency === cur); if (m) m.amount += c.cost; else sm.costs.push({ currency: cur, amount: c.cost }); } }
+  for (const c of charges) { sm.charged_kwh += c.charge_energy_added; sm.charge_count++; if (c.cost != null) { const cur = c.currency ?? c.default_currency ?? null; const m = sm.costs.find(x => x.currency === cur); if (m) m.amount += c.cost; else sm.costs.push({ currency: cur, amount: c.cost }); } }
   roundMoney(sm.costs);
   sm.efficiency_wh_km = sm.distance_km > 0 ? r1(sm.energy_used_kwh * 1000 / sm.distance_km) : null;
   sm.distance_km = r1(sm.distance_km); sm.energy_used_kwh = r1(sm.energy_used_kwh); sm.charged_kwh = r1(sm.charged_kwh);
