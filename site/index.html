@@ -1,0 +1,517 @@
+<!DOCTYPE html>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<!-- Source of the DriveLens landing page. site/build.mjs fills in the version and copies the screenshots. -->
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DriveLens · TeslaMate 的开源 Web 应用</title>
+<meta name="description" content="DriveLens: an open-source web app for self-hosted TeslaMate. 中文 · English · 日本語">
+<link rel="canonical" href="https://drivelens-site.oharuru.com/">
+<link rel="alternate" hreflang="zh" href="https://drivelens-site.oharuru.com/?lang=zh">
+<link rel="alternate" hreflang="en" href="https://drivelens-site.oharuru.com/?lang=en">
+<link rel="alternate" hreflang="ja" href="https://drivelens-site.oharuru.com/?lang=ja">
+<link rel="alternate" hreflang="x-default" href="https://drivelens-site.oharuru.com/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="DriveLens">
+<meta property="og:title" content="DriveLens · open-source web app for TeslaMate">
+<meta property="og:description" content="An open-source web app for self-hosted TeslaMate: drives, charging, battery health, journeys and reports.">
+<meta property="og:url" content="https://drivelens-site.oharuru.com/">
+<meta property="og:image" content="https://drivelens-site.oharuru.com/shots/home-light.jpg">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23003a57'/%3E%3Ccircle cx='32' cy='32' r='15' fill='none' stroke='%2300e5ff' stroke-width='6'/%3E%3Ccircle cx='32' cy='32' r='5' fill='%2300e5ff'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&family=Noto+Sans+JP:wght@400;500;700;900&family=Noto+Sans+SC:wght@400;500;700;900&display=swap" rel="stylesheet">
+<style>
+/* VOICE  产品官网：清爽、可信，像 DriveLens 自己的界面延伸出来的
+   IDEA   车主手里的仪表：深色仪表盘般的首屏，产品本身就是主角
+   PICTURE 首屏三台手机，装着演示模式的真实截图，下沿压在白色内容带上
+   COLOUR 沿用应用配色：深蓝 #003a57 场地、#006a9e 主色、电量绿 #047857；夜间换成应用的青色 #00e5ff
+   TYPE   Noto Sans SC 900 标题 + Inter 数字
+   LAYOUT 标题和按钮横跨顶部，手机一字排开在下方；手机屏以下变成可横滑的一排 */
+:root{color-scheme:light dark;
+--bg:light-dark(#f3f4f7,#07080a);--card:light-dark(#fff,#0f1116);--sub:light-dark(#eceef2,#161920);
+--ink:light-dark(#0b0e14,#eef0f4);--ink2:light-dark(#2b313e,#c5cad3);--muted:light-dark(#5a6272,#8a92a2);
+--line:light-dark(rgba(15,20,30,.1),rgba(255,255,255,.09));
+--acc:light-dark(#006a9e,#00e5ff);--accsoft:light-dark(#e6f0f5,#0d2a32);--accink:light-dark(#fff,#00131a);
+--hero:light-dark(#003a57,#05141b);--hero2:light-dark(#00557d,#0a2530);
+--green:light-dark(#047857,#00e08f);--red:light-dark(#c4122f,#ff5468);--amber:light-dark(#e09a00,#ffb020);--violet:light-dark(#4f5d95,#8b9cf0);--gray:light-dark(#c3c8d1,#2a2f3b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px;scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans SC","PingFang SC","Hiragino Sans GB",system-ui,sans-serif;overflow-x:clip}
+a{color:var(--acc)}
+img{max-width:100%;display:block}
+.wrap{max-width:1240px;margin:0 auto}
+.band{padding-block:clamp(40px,6vw,88px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.num{font-family:Inter,"Noto Sans SC",sans-serif;font-variant-numeric:tabular-nums}
+h1,h2,h3{margin:0;line-height:1.12;letter-spacing:-.02em;text-wrap:balance}
+h2{font-size:clamp(28px,3.6vw,42px);font-weight:900}
+h3{font-size:18px;font-weight:700}
+p{margin:0}
+.lead{font-size:17px;color:var(--muted);max-width:62ch;margin-top:12px}
+nav{position:sticky;top:0;z-index:10;background:color-mix(in srgb,var(--hero) 92%,transparent);backdrop-filter:blur(10px);color:#fff}
+nav .wrap{display:flex;align-items:center;gap:20px;flex-wrap:wrap;padding:12px max(5vw,16px)}
+.logo{display:flex;align-items:center;gap:10px;font:800 20px Inter,sans-serif;color:#fff;text-decoration:none;margin-right:auto}
+.logo i{width:18px;height:18px;transform:rotate(45deg);border-radius:4px;background:linear-gradient(135deg,#4fc3f7,#006a9e);box-shadow:inset -3px -3px 0 rgba(0,0,0,.18)}
+nav .links{display:flex;gap:18px;flex-wrap:wrap;font-size:15px}
+nav .links a{color:rgba(255,255,255,.82);text-decoration:none}
+nav .links a:hover{color:#fff}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:46px;padding:0 22px;border-radius:999px;font-weight:700;font-size:16px;text-decoration:none;border:1.5px solid transparent;cursor:pointer;font-family:inherit}
+.btn.pri{background:#fff;color:#003a57}
+.btn.pri:hover{background:#e6f0f5}
+.btn.ghost{border-color:rgba(255,255,255,.45);color:#fff;background:transparent}
+.btn.ghost:hover{background:rgba(255,255,255,.1)}
+.btn:focus-visible,a:focus-visible,button:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
+.hero{background:radial-gradient(120% 90% at 80% 0%,var(--hero2),var(--hero) 60%);color:#fff;padding-bottom:0;overflow:hidden}
+.hero h1{font-size:clamp(36px,5.4vw,64px);font-weight:900;max-width:16ch}
+.hero .sub{font-size:clamp(16px,1.6vw,19px);color:rgba(255,255,255,.82);max-width:46ch;margin-top:18px}
+.hero .cta{display:flex;flex-wrap:wrap;gap:12px;margin-top:28px}
+.hero .meta{margin-top:18px;font-size:14px;color:rgba(255,255,255,.66)}
+.htop{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:40px;align-items:end}
+.facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:rgba(255,255,255,.16);border-radius:16px;overflow:hidden}
+.facts div{background:rgba(0,0,0,.16);padding:16px 18px}
+.facts b{display:block;font:800 26px Inter,sans-serif;white-space:nowrap}
+.facts span{font-size:13px;color:rgba(255,255,255,.72)}
+.phones{display:flex;justify-content:center;align-items:flex-end;gap:clamp(14px,2.4vw,34px);margin-top:clamp(36px,5vw,64px);margin-bottom:-120px}
+.phone{flex:0 0 auto;width:clamp(170px,20vw,250px);border-radius:34px;padding:9px;background:#0a0c10;box-shadow:0 30px 60px rgba(0,0,0,.45),inset 0 0 0 1.5px rgba(255,255,255,.14)}
+.phone img{border-radius:26px;width:100%;aspect-ratio:1/2;object-fit:cover}
+.phone.mid{width:clamp(200px,24vw,290px);transform:translateY(-28px)}
+.after-hero{padding-top:150px}
+.shots{display:flex;gap:18px;overflow-x:auto;scroll-snap-type:x mandatory;padding:6px 2px 18px;margin-top:28px;scrollbar-width:thin}
+.shots figure{flex:0 0 auto;width:220px;margin:0;scroll-snap-align:start}
+.shots img{border-radius:20px;border:1px solid var(--line);aspect-ratio:1/2;object-fit:cover;background:var(--sub)}
+.shots figcaption{font-size:14px;color:var(--muted);margin-top:8px}
+.rowhead{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap}
+.arrows{display:flex;gap:8px}
+.arrows button{width:46px;height:46px;border-radius:50%;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:20px;cursor:pointer}
+.small{font-size:13px;color:var(--muted)}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:32px}
+.f{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:22px}
+.f .ic{width:40px;height:40px;border-radius:12px;background:var(--accsoft);color:var(--acc);display:grid;place-items:center;margin-bottom:14px}
+.f .ic svg{width:22px;height:22px}
+.f p{color:var(--muted);font-size:15px;margin-top:6px}
+.newband{background:var(--card);border-block:1px solid var(--line)}
+.tag{display:inline-block;font-size:13px;font-weight:700;color:var(--acc);background:var(--accsoft);border-radius:999px;padding:3px 12px;margin-bottom:12px}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px;margin-top:32px}
+.mock{background:var(--bg);border:1px solid var(--line);border-radius:22px;padding:22px}
+.mock h3{display:flex;justify-content:space-between;gap:10px}
+.mock h3 small{font-weight:400;font-size:13px;color:var(--muted)}
+.mock .desc{font-size:15px;color:var(--muted);margin:6px 0 16px}
+.tl{display:flex;height:34px;border-radius:10px;overflow:hidden;background:var(--sub)}
+.tl span{display:block;height:100%}
+.ticks{display:flex;justify-content:space-between;font-size:12px;color:var(--muted);margin-top:6px}
+.legend{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 18px;margin-top:16px}
+.legend div{display:flex;align-items:center;gap:8px;font-size:14px}
+.legend i{width:12px;height:12px;border-radius:4px;flex:none}
+.legend b{margin-left:auto;font-weight:600;white-space:nowrap}
+.seg{display:inline-flex;background:var(--sub);border-radius:999px;padding:3px;margin-bottom:14px;flex-wrap:wrap}
+.seg button{border:0;background:transparent;color:var(--ink2);font:600 14px "Noto Sans SC",sans-serif;padding:8px 14px;border-radius:999px;cursor:pointer;min-height:38px}
+.seg button[aria-pressed=true]{background:var(--card);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.pl{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.pl li{display:grid;grid-template-columns:24px minmax(0,1fr) auto;gap:10px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 14px}
+.pl .rk{font:800 15px Inter,sans-serif;color:var(--muted)}
+.pl .nm{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pl .bar{grid-column:2/4;height:6px;border-radius:3px;background:var(--sub);overflow:hidden}
+.pl .bar span{display:block;height:100%;background:var(--acc);border-radius:3px;transition:width .5s cubic-bezier(.16,1,.3,1)}
+.pl .v{font-weight:600;white-space:nowrap}
+.minor{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:20px}
+.minor div{border-left:3px solid var(--acc);padding:2px 0 2px 14px}
+.minor p{font-size:15px;color:var(--muted)}
+.flow{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr) auto minmax(0,1fr);gap:14px;align-items:center;margin-top:32px}
+.node{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:20px;text-align:center;height:100%}
+.node b{display:block;font-size:17px}
+.node span{font-size:14px;color:var(--muted)}
+.node.me{border:2px solid var(--acc)}
+.arrow{text-align:center;color:var(--acc);font-size:13px;font-weight:600;white-space:nowrap}
+.arrow i{display:block;font-style:normal;font-size:24px;line-height:1}
+.points{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:24px}
+.points div{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px}
+.points p{font-size:15px;color:var(--muted);margin-top:4px}
+.start{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);gap:32px;align-items:start}
+.code{position:relative;background:#0b0e14;color:#d7e3ea;border-radius:16px;padding:18px;font:13.5px/1.7 ui-monospace,Menlo,Consolas,monospace}
+.code pre{margin:0;overflow-x:auto}
+.code button{position:absolute;top:10px;right:10px;border:1px solid rgba(255,255,255,.2);background:#161920;color:#fff;border-radius:999px;padding:6px 14px;font:600 13px "Noto Sans SC",sans-serif;cursor:pointer;min-height:34px}
+.steps{margin:18px 0 0;padding-left:20px;color:var(--ink2)}
+.steps li{margin-bottom:8px}
+.closing{background:var(--hero);color:#fff;text-align:left}
+.closing .wrap{display:flex;justify-content:space-between;align-items:center;gap:24px;flex-wrap:wrap}
+.closing p{color:rgba(255,255,255,.78);margin-top:10px}
+footer{background:var(--hero);color:rgba(255,255,255,.66);font-size:13px;border-top:1px solid rgba(255,255,255,.12)}
+footer .wrap{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:24px}
+footer a{color:rgba(255,255,255,.88)}
+footer .fl{display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start}
+@media(max-width:900px){.htop,.start{grid-template-columns:minmax(0,1fr)}.grid,.points,.minor{grid-template-columns:repeat(2,minmax(0,1fr))}.two{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){nav .links{display:none}.grid,.points,.minor{grid-template-columns:minmax(0,1fr)}.facts b{font-size:21px}
+.phones{justify-content:flex-start;overflow-x:auto;scroll-snap-type:x mandatory;margin-inline:calc(-1*max(5vw,16px));padding-inline:max(5vw,16px);margin-bottom:-90px;padding-top:30px}
+.phone,.phone.mid{width:200px;transform:none;scroll-snap-align:center}.after-hero{padding-top:120px}
+.flow{grid-template-columns:minmax(0,1fr)}.arrow i{transform:rotate(90deg)}footer .wrap{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.pl .bar span{transition:none}}
+.lang{position:relative}
+#lang-btn{display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:0 14px;border-radius:999px;border:1.5px solid rgba(255,255,255,.35);background:rgba(255,255,255,.08);color:#fff;font:600 15px Inter,"Noto Sans SC",sans-serif;cursor:pointer}
+#lang-btn:hover{background:rgba(255,255,255,.16)}
+#lang-btn .chev{transition:transform .2s}
+#lang-btn[aria-expanded=true] .chev{transform:rotate(180deg)}
+.lang-menu{position:absolute;right:0;top:calc(100% + 8px);min-width:160px;margin:0;padding:6px;list-style:none;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:14px;box-shadow:0 16px 40px rgba(0,0,0,.22);z-index:20}
+.lang-menu[hidden]{display:none}
+.lang-menu button{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:44px;padding:0 12px;border:0;border-radius:10px;background:transparent;color:var(--ink);font:500 15px "Noto Sans SC","Noto Sans JP",sans-serif;cursor:pointer;text-align:left}
+.lang-menu button:hover,.lang-menu button:focus-visible{background:var(--sub);outline:none}
+.lang-menu button[aria-checked=true]{color:var(--acc);font-weight:700}
+.lang-menu button[aria-checked=true]::after{content:"✓"}
+.gh{min-height:40px;padding:0 16px;font-size:15px}
+:lang(ja) body,body:lang(ja){font-family:"Noto Sans JP","Hiragino Sans","Noto Sans SC",system-ui,sans-serif}
+:lang(en) body,body:lang(en){font-family:Inter,"Noto Sans SC",system-ui,sans-serif}
+@media(max-width:600px){.gh{display:none}nav .wrap{gap:12px}}
+@media(prefers-reduced-motion:reduce){#lang-btn .chev{transition:none}}
+</style>
+</head>
+<body>
+<nav><div class="wrap">
+  <a class="logo" href="#top"><i aria-hidden="true"></i>DriveLens</a>
+  <div class="links"><a href="#screens" data-t="nav1">界面</a><a href="#features" data-t="nav2">功能</a><a href="#new" data-t="nav3">v1.6.0 新功能</a><a href="#how" data-t="nav4">工作方式</a><a href="#start" data-t="nav5">开始使用</a></div>
+  <div class="lang" id="lang">
+    <button type="button" id="lang-btn" aria-haspopup="true" aria-expanded="false" aria-controls="lang-menu"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg><span id="lang-cur">中文</span><svg class="chev" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+    <ul class="lang-menu" id="lang-menu" role="menu" hidden>
+      <li role="none"><button type="button" role="menuitemradio" id="lang-zh" data-l="zh">中文</button></li>
+      <li role="none"><button type="button" role="menuitemradio" id="lang-en" data-l="en">English</button></li>
+      <li role="none"><button type="button" role="menuitemradio" id="lang-ja" data-l="ja">日本語</button></li>
+    </ul>
+  </div>
+  <a class="btn ghost gh" href="https://github.com/zzflsxygod/drivelens">GitHub</a>
+</div></nav>
+
+<header class="band hero" id="top"><div class="wrap">
+  <div class="htop">
+    <div>
+      <h1 data-t="h1">把 TeslaMate 的数据，变成每天想打开看的样子</h1>
+      <p class="sub" data-t="sub">DriveLens 是一个开源的 Web 应用，读取你自己服务器上的 TeslaMate 数据，用以手机为主的简洁界面展示车辆状态、行程、充电、月度报告和电池健康度。适用于 Tesla 车主的自建 TeslaMate。</p>
+      <div class="cta">
+        <a class="btn pri" href="https://drivelens-app.oharuru.com/?demo" data-t="ctaDemo">试用演示模式</a>
+        <a class="btn ghost" href="https://drivelens-app.oharuru.com" data-t="ctaApp">打开网页版</a>
+      </div>
+      <p class="meta" data-t="meta">演示模式使用虚构的车辆，不需要服务器。手机、电脑都能用，可以添加到主屏幕。</p>
+    </div>
+    <div class="facts">
+      <div><b class="num">{{VERSION}}</b><span data-t="f1">最新版本</span></div>
+      <div><b data-t="f2b">只读</b><span data-t="f2">不改动 TeslaMate 的表</span></div>
+      <div><b>0</b><span data-t="f3">遥测与追踪</span></div>
+    </div>
+  </div>
+  <div class="phones" id="phones">
+    <div class="phone"><img src="shots/journey.jpg" alt=""></div>
+    <div class="phone mid"><img src="shots/home-light.jpg" alt=""></div>
+    <div class="phone"><img src="shots/report.jpg" alt=""></div>
+  </div>
+</div></header>
+
+<section class="band after-hero" id="screens"><div class="wrap">
+  <div class="rowhead">
+    <div><h2 data-t="sh2">一眼看懂你的车</h2><p class="lead" data-t="slead">首页就是车况仪表：电量、续航、里程、软件版本、车内外温度和当前位置，往下是本月概览。</p></div>
+    <div class="arrows"><button type="button" id="prev" aria-label="‹">‹</button><button type="button" id="next" aria-label="›">›</button></div>
+  </div>
+  <div class="shots" id="shots"></div>
+  <p class="small" data-t="snote">截图来自演示模式（虚构数据），界面支持中文、English、日本語。</p>
+</div></section>
+
+<section class="band" id="features" style="padding-top:0"><div class="wrap">
+  <h2 data-t="fh2">TeslaMate 里有的，都更好看、更好找</h2>
+  <p class="lead" data-t="flead">从每一次行程到一整年的回顾，DriveLens 把数据整理成你会真的去看的页面。</p>
+  <div class="grid" id="feat"></div>
+</div></section>
+
+<section class="band newband" id="new"><div class="wrap">
+  <span class="tag" data-t="ntag">v1.6.0 · 2026 年 12 月 7 日</span>
+  <h2 data-t="nh2">新版本：看清车的一整天，记住常去的地方</h2>
+  <p class="lead" data-t="nlead">下面两张是按新功能画的界面示意，数据为演示用。</p>
+  <div class="two">
+    <div class="mock">
+      <h3><span data-t="tlh">一天的时间线</span> <small data-t="mk">示意 · 演示数据</small></h3>
+      <p class="desc" data-t="tld">点首页的状态标签，就能在 24 小时时间轴上看到车这一天的驾驶、充电、唤醒待机、休眠和离线。</p>
+      <div class="tl" id="tl" role="img"></div>
+      <div class="ticks num"><span>0:00</span><span>6:00</span><span>12:00</span><span>18:00</span><span>24:00</span></div>
+      <div class="legend" id="tlleg"></div>
+    </div>
+    <div class="mock">
+      <h3><span data-t="plh">常去地点</span> <small data-t="mk">示意 · 演示数据</small></h3>
+      <p class="desc" data-t="pld">按到达次数、停留时长或充电次数给去过的地点排行，点进地点能看那里的行程和充电记录。</p>
+      <div class="seg" id="sort" role="group"></div>
+      <ol class="pl" id="places"></ol>
+    </div>
+  </div>
+  <div class="minor">
+    <div><h3 data-t="m1h">旅程总结卡片</h3><p data-t="m1">一张竖版卡片总结整趟旅程：路线、里程、驾驶时间、能耗和途经地点，可以保存成图片。</p></div>
+    <div><h3 data-t="m2h">新版本自动加载</h3><p data-t="m2">回到应用时自动检查更新，不打断你正在看的页面，不用再开隐私窗口。</p></div>
+    <div><h3 data-t="m3h">更清楚的地点名称</h3><p data-t="m3">没有名称的地点显示「—」，旅程的充电费用按你的默认币种合计。</p></div>
+  </div>
+</div></section>
+
+<section class="band" id="how"><div class="wrap">
+  <h2 data-t="hh2">数据只在你自己的服务器和浏览器之间</h2>
+  <p class="lead" data-t="hlead">网页版只是静态文件，直接连接你的服务器，中间没有任何 DriveLens 后台。</p>
+  <div class="flow">
+    <div class="node me"><b data-t="n1">DriveLens 网页版</b><span data-t="n1s">在你的手机或电脑浏览器里运行</span></div>
+    <div class="arrow"><i>→</i>https + Token</div>
+    <div class="node"><b>drivelens-api</b><span data-t="n2s">你服务器上的小型只读 API（Rust）</span></div>
+    <div class="arrow"><i>→</i><span data-t="ro">只读</span></div>
+    <div class="node"><b data-t="n3">TeslaMate 数据库</b><span data-t="n3s">PostgreSQL，表不会被修改</span></div>
+  </div>
+  <div class="points">
+    <div><h3 data-t="p1h">地址和 Token 只存在本地</h3><p data-t="p1">它们只保存在你的浏览器里，只会发送到你自己的服务器。</p></div>
+    <div><h3 data-t="p2h">没有遥测</h3><p data-t="p2">没有统计、没有追踪。DriveLens 自己的数据放在独立的 drivelens schema 里。</p></div>
+    <div><h3 data-t="p3h">完全开源</h3><p data-t="p3">采用 AGPL-3.0-or-later 许可，服务器镜像提供 amd64 和 arm64 版本。</p></div>
+  </div>
+</div></section>
+
+<section class="band newband" id="start"><div class="wrap start">
+  <div>
+    <h2 data-t="qh2">几条命令接上你的 TeslaMate</h2>
+    <p class="lead" data-t="qlead">前提：TeslaMate 用 Docker Compose 运行，机器是 x86_64 或 ARM64。</p>
+    <ol class="steps">
+      <li data-t="q1">在 TeslaMate 目录里下载 setup.sql 和 compose 文件，生成密码和 Token。</li>
+      <li data-t="q2">执行一次 setup.sql，启动 drivelens-api。</li>
+      <li data-t="q3">用 Cloudflare Tunnel 或 tailscale serve 给服务器配一个 https 地址。</li>
+      <li data-t="q4">打开网页版，填入这个地址和 Token。</li>
+    </ol>
+    <p style="margin-top:16px"><a id="guide" href="https://github.com/zzflsxygod/drivelens/blob/main/docs/install.zh.md" data-t="guide">查看完整安装指南</a></p>
+  </div>
+  <div class="code"><button type="button" id="copy" data-t="copy">复制</button><pre id="cmd">cd teslamate
+curl -fsSLO https://raw.githubusercontent.com/zzflsxygod/drivelens/main/deploy/setup.sql
+curl -fsSLO https://raw.githubusercontent.com/zzflsxygod/drivelens/main/deploy/docker-compose.drivelens.yml
+echo "DRIVELENS_DB_PASS=$(openssl rand -hex 16)"  >> .env
+echo "DRIVELENS_API_TOKEN=$(openssl rand -hex 24)" >> .env
+source .env
+docker compose exec -T database psql -U teslamate -d teslamate -v ro_pass="$DRIVELENS_DB_PASS" < setup.sql
+docker compose -f docker-compose.yml -f docker-compose.drivelens.yml up -d drivelens-api</pre></div>
+</div></section>
+
+<section class="band closing"><div class="wrap">
+  <div><h2 data-t="ch2">先用演示模式逛一圈</h2><p data-t="clead">不需要服务器，打开就能看到全部功能。</p></div>
+  <div class="cta" style="display:flex;gap:12px;flex-wrap:wrap"><a class="btn pri" href="https://drivelens-app.oharuru.com/?demo" data-t="ctaDemo">试用演示模式</a><a class="btn ghost" href="https://github.com/zzflsxygod/drivelens" data-t="ctaGh">在 GitHub 上查看</a></div>
+</div></section>
+
+<footer class="band" style="padding-block:28px"><div class="wrap">
+  <p data-t="foot">DriveLens 由一个人开发维护，免费使用，采用 GNU AGPL-3.0-or-later 许可。DriveLens 是独立项目，与 Tesla, Inc. 及 TeslaMate 项目无关。地图 © OpenFreeMap / © OpenStreetMap 贡献者，天气数据来自 Open-Meteo。</p>
+  <div class="fl"><a href="https://github.com/zzflsxygod/drivelens/releases" data-t="fl1">更新记录</a><a href="https://github.com/zzflsxygod/drivelens/issues" data-t="fl2">反馈问题</a><a href="https://buymeacoffee.com/zzflsxygod" data-t="fl3">请我喝杯咖啡</a></div>
+</div></footer>
+<script>
+{
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const T={
+zh:{title:"DriveLens · TeslaMate 的开源 Web 应用",
+nav1:"界面",nav2:"功能",nav3:"v1.6.0 新功能",nav4:"工作方式",nav5:"开始使用",
+h1:"把 TeslaMate 的数据，变成每天想打开看的样子",
+sub:"DriveLens 是一个开源的 Web 应用，读取你自己服务器上的 TeslaMate 数据，用以手机为主的简洁界面展示车辆状态、行程、充电、月度报告和电池健康度。适用于 Tesla 车主的自建 TeslaMate。",
+ctaDemo:"试用演示模式",ctaApp:"打开网页版",ctaGh:"在 GitHub 上查看",
+meta:"演示模式使用虚构的车辆，不需要服务器。手机、电脑都能用，可以添加到主屏幕。",
+f1:"最新版本",f2b:"只读",f2:"不改动 TeslaMate 的表",f3:"遥测与追踪",
+phones:"DriveLens 界面截图",ph:["旅程页：按速度着色的路线地图","首页：电量、续航、里程和当前位置","月度报告"],
+sh2:"一眼看懂你的车",slead:"首页就是车况仪表：电量、续航、里程、软件版本、车内外温度和当前位置，往下是本月概览。",
+snote:"截图来自演示模式（虚构数据），界面支持中文、English、日本語。",prev:"上一张",next:"下一张",
+shots:["首页","行程列表","旅程与路线地图","月度报告","旅程分享卡片","深色主题"],
+fh2:"TeslaMate 里有的，都更好看、更好找",flead:"从每一次行程到一整年的回顾，DriveLens 把数据整理成你会真的去看的页面。",
+feats:[["首页车况","电量、续航、里程表、软件版本、车内外温度、地图上的当前位置和本月概览。"],
+["行程和充电","无限滚动列表、按速度着色的路线地图、充电曲线、每次行程的天气和各速度区间能耗。"],
+["旅程","把多次行程合并成一次旅程，会自动推荐，可加封面和备注，生成分享卡片。"],
+["月度报告与年度回顾","里程、电量、充电费用、家充和超充占比、足迹地图、12 个月趋势和全年亮点。"],
+["电池健康度","健康度、可用容量、衰减和充电循环次数，算法与 TeslaMate 的 Battery Health 看板相同。"],
+["停车耗电","两次行程之间停车时的日均电量损耗，单次超过阈值时可以推送提醒。"],
+["充电费用统计","近 12 个月花费、平均单价、每百公里费用，可以按地点把充电类型固定为家充、超充或其他。"],
+["网页推送","行程结束推送摘要，每月 1 日提醒看月度报告，由你自己的服务器发送。"],
+["胎压","首页显示最近上报的胎压，低于你设定的阈值会提示，可看 7、30、90 天历史。"],
+["导出数据","行程和充电导出成 CSV，单次行程或旅程导出成带时间戳的 GPX。"],
+["地点和费用自定义","给地点改名、手动录入任意币种的充电费用，按地点或旅程名称搜索。"],
+["三种语言与深色主题","中文、English、日本語，浅色和深色主题，还有不需要服务器的演示模式。"]],
+ntag:"v1.6.0 · 2026 年 12 月 7 日",nh2:"新版本：看清车的一整天，记住常去的地方",nlead:"下面两张是按新功能画的界面示意，数据为演示用。",
+tlh:"一天的时间线",mk:"示意 · 演示数据",tld:"点首页的状态标签，就能在 24 小时时间轴上看到车这一天的驾驶、充电、唤醒待机、休眠和离线。",
+tlaria:"一天的时间线示意",st:{asleep:"休眠",online:"唤醒待机",drive:"驾驶",charge:"充电",offline:"离线"},hm:(h,m)=>`${h} 小时 ${m} 分`,
+plh:"常去地点",pld:"按到达次数、停留时长或充电次数给去过的地点排行，点进地点能看那里的行程和充电记录。",sortaria:"排序方式",
+sorts:["到达次数","停留时长","充电次数"],fmt:[v=>`${v} 次`,v=>`${v} 小时`,v=>`${v} 次`],
+pn:["Demo Home","示例公司停车场","示例超市","海老名 超充站（示例）","箱根 汤本（示例）"],
+m1h:"旅程总结卡片",m1:"一张竖版卡片总结整趟旅程：路线、里程、驾驶时间、能耗和途经地点，可以保存成图片。",
+m2h:"新版本自动加载",m2:"回到应用时自动检查更新，不打断你正在看的页面，不用再开隐私窗口。",
+m3h:"更清楚的地点名称",m3:"没有名称的地点显示「—」，旅程的充电费用按你的默认币种合计。",
+hh2:"数据只在你自己的服务器和浏览器之间",hlead:"网页版只是静态文件，直接连接你的服务器，中间没有任何 DriveLens 后台。",
+n1:"DriveLens 网页版",n1s:"在你的手机或电脑浏览器里运行",n2s:"你服务器上的小型只读 API（Rust）",ro:"只读",n3:"TeslaMate 数据库",n3s:"PostgreSQL，表不会被修改",
+p1h:"地址和 Token 只存在本地",p1:"它们只保存在你的浏览器里，只会发送到你自己的服务器。",
+p2h:"没有遥测",p2:"没有统计、没有追踪。DriveLens 自己的数据放在独立的 drivelens schema 里。",
+p3h:"完全开源",p3:"采用 AGPL-3.0-or-later 许可，服务器镜像提供 amd64 和 arm64 版本。",
+qh2:"几条命令接上你的 TeslaMate",qlead:"前提：TeslaMate 用 Docker Compose 运行，机器是 x86_64 或 ARM64。",
+q1:"在 TeslaMate 目录里下载 setup.sql 和 compose 文件，生成密码和 Token。",q2:"执行一次 setup.sql，启动 drivelens-api。",
+q3:"用 Cloudflare Tunnel 或 tailscale serve 给服务器配一个 https 地址。",q4:"打开网页版，填入这个地址和 Token。",
+guide:"查看完整安装指南",guideUrl:"install.zh.md",copy:"复制",copied:"已复制",copyFail:"请手动选择复制",
+ch2:"先用演示模式逛一圈",clead:"不需要服务器，打开就能看到全部功能。",
+foot:"DriveLens 由一个人开发维护，免费使用，采用 GNU AGPL-3.0-or-later 许可。DriveLens 是独立项目，与 Tesla, Inc. 及 TeslaMate 项目无关。地图 © OpenFreeMap / © OpenStreetMap 贡献者，天气数据来自 Open-Meteo。",
+fl1:"更新记录",fl2:"反馈问题",fl3:"请我喝杯咖啡"},
+
+en:{title:"DriveLens · open-source web app for TeslaMate",
+nav1:"Screens",nav2:"Features",nav3:"New in v1.6.0",nav4:"How it works",nav5:"Get started",
+h1:"Your TeslaMate data, the way you actually want to see it",
+sub:"DriveLens is an open-source web app for your self-hosted TeslaMate. It reads the data on your own server and shows your car, drives, charging, monthly reports and battery health in a clean, mobile-first interface. Made for Tesla owners who run TeslaMate.",
+ctaDemo:"Try the demo",ctaApp:"Open the web app",ctaGh:"View on GitHub",
+meta:"Demo mode uses a fictional car and needs no server. Works on phones and desktops, and can be added to your home screen.",
+f1:"Latest version",f2b:"Read-only",f2:"Never changes TeslaMate's tables",f3:"Telemetry and tracking",
+phones:"DriveLens screenshots",ph:["Journey: route map coloured by speed","Home: charge, range, odometer and location","Monthly report"],
+sh2:"Your car at a glance",slead:"Home works like an instrument panel: charge, range, odometer, software version, temperatures and where the car is, with this month's summary below.",
+snote:"Screenshots from demo mode (fictional data). The interface is available in English, 中文 and 日本語.",prev:"Previous",next:"Next",
+shots:["Home","Drives","Journey and route map","Monthly report","Journey share card","Dark theme"],
+fh2:"Everything in TeslaMate, easier to read and easier to find",flead:"From a single drive to a whole year in review, DriveLens turns your data into pages you will actually open.",
+feats:[["Home","State of charge, range, odometer, software version, temperatures, location on a map and this month at a glance."],
+["Drives and charging","Infinite lists, route maps coloured by speed, charging curves, weather per drive and energy by speed band."],
+["Journeys","Group drives into trips, with suggestions, a cover photo, notes and a share card."],
+["Monthly report and year in review","Distance, energy, charging cost, home vs. Supercharger, footprint map, 12-month trends and yearly highlights."],
+["Battery health","Health %, usable capacity, degradation and charge cycles, using the same method as TeslaMate's Battery Health dashboard."],
+["Vampire drain","Average daily charge lost while parked between drives, with an optional alert when one stop goes over your threshold."],
+["Charging cost stats","12-month spend, average price per kWh and cost per 100 km. Pin a place as home, Supercharger or other."],
+["Web push","A summary when a drive ends and a monthly report reminder on the 1st, sent by your own server."],
+["Tyre pressure","Latest pressures on Home, a warning below your threshold, and 7, 30 or 90 days of history."],
+["Data export","Export drives and charges as CSV, and a drive or journey as GPX with a timestamp on every point."],
+["Your names and costs","Rename places, enter charging costs in any currency, and search by place or journey name."],
+["Three languages, light and dark","English, 中文 and 日本語, light and dark themes, and a demo mode that needs no server."]],
+ntag:"v1.6.0 · December 7, 2026",nh2:"New: see your car's whole day, and the places you go most",nlead:"The two panels below are mock-ups of the new features, drawn with demo data.",
+tlh:"Day timeline",mk:"Mock-up · demo data",tld:"Tap the state badge on Home to see driving, charging, awake, asleep and offline time for the whole day on a 24-hour bar.",
+tlaria:"Day timeline mock-up",st:{asleep:"Asleep",online:"Awake",drive:"Driving",charge:"Charging",offline:"Offline"},hm:(h,m)=>`${h} h ${m} min`,
+plh:"Frequent places",pld:"Rank the places you visit by arrivals, time spent or charges. Open a place to see its drives and charging sessions.",sortaria:"Sort by",
+sorts:["Arrivals","Time spent","Charges"],fmt:[v=>`${v}×`,v=>`${v} h`,v=>`${v}×`],
+pn:["Demo Home","Sample office car park","Sample supermarket","Ebina Supercharger (sample)","Hakone-Yumoto (sample)"],
+m1h:"Journey summary card",m1:"A portrait card that sums up a whole trip: route, distance, driving time, energy and the places you stopped. Save it as an image.",
+m2h:"New versions load by themselves",m2:"The app checks for updates when you come back to it, without interrupting the page you are on. No private window needed.",
+m3h:"Clearer place names",m3:"Places with no name show \"—\", and a journey's charging cost adds up in your default currency.",
+hh2:"Your data stays between your server and your browser",hlead:"The web app is static files that talk straight to your server. There is no DriveLens backend in between.",
+n1:"DriveLens web app",n1s:"Runs in the browser on your phone or computer",n2s:"A small read-only API on your server (Rust)",ro:"read-only",n3:"TeslaMate database",n3s:"PostgreSQL, tables are never changed",
+p1h:"Address and token stay on your device",p1:"They are stored only in your browser and sent only to your own server.",
+p2h:"No telemetry",p2:"No analytics, no tracking. DriveLens keeps its own data in a separate drivelens schema.",
+p3h:"Fully open source",p3:"Licensed AGPL-3.0-or-later. The server image is published for amd64 and arm64.",
+qh2:"Connect your TeslaMate with a few commands",qlead:"You need TeslaMate running with Docker Compose on an x86_64 or ARM64 machine.",
+q1:"In your TeslaMate folder, download setup.sql and the compose file, then generate a password and a token.",q2:"Run setup.sql once and start drivelens-api.",
+q3:"Give the server an https address with Cloudflare Tunnel or tailscale serve.",q4:"Open the web app and enter that address and the token.",
+guide:"Read the full install guide",guideUrl:"install.md",copy:"Copy",copied:"Copied",copyFail:"Select the text to copy",
+ch2:"Take a look around in demo mode",clead:"No server needed. Every feature is there to try.",
+foot:"DriveLens is built and maintained by one person, free to use and licensed GNU AGPL-3.0-or-later. DriveLens is an independent project and is not affiliated with Tesla, Inc. or the TeslaMate project. Maps © OpenFreeMap / © OpenStreetMap contributors. Weather data from Open-Meteo.",
+fl1:"Releases",fl2:"Report an issue",fl3:"Buy me a coffee"},
+
+ja:{title:"DriveLens · TeslaMate のためのオープンソース Web アプリ",
+nav1:"画面",nav2:"機能",nav3:"v1.6.0 の新機能",nav4:"しくみ",nav5:"はじめる",
+h1:"TeslaMate のデータを、毎日開きたくなる画面に",
+sub:"DriveLens はオープンソースの Web アプリです。ご自身のサーバーにある TeslaMate のデータを読み、クルマの状態、走行、充電、月次レポート、バッテリー健全性を、スマートフォン向けのすっきりした画面で表示します。TeslaMate を自分で運用している Tesla オーナー向けです。",
+ctaDemo:"デモを試す",ctaApp:"Web アプリを開く",ctaGh:"GitHub で見る",
+meta:"デモモードは架空のクルマを使うので、サーバーは不要です。スマートフォンでも PC でも使え、ホーム画面に追加できます。",
+f1:"最新バージョン",f2b:"読み取り専用",f2:"TeslaMate のテーブルを変更しません",f3:"テレメトリーと追跡",
+phones:"DriveLens の画面",ph:["旅：速度で色分けしたルート地図","ホーム：充電率、航続距離、走行距離、現在地","月次レポート"],
+sh2:"クルマの今がひと目でわかる",slead:"ホームはクルマの計器盤です。充電率、航続距離、走行距離計、ソフトウェアバージョン、車内外の温度と現在地、その下に今月の概要。",
+snote:"スクリーンショットはデモモード（架空のデータ）です。画面は日本語・English・中文に対応しています。",prev:"前へ",next:"次へ",
+shots:["ホーム","走行一覧","旅とルート地図","月次レポート","旅のシェアカード","ダークテーマ"],
+fh2:"TeslaMate のデータを、見やすく、探しやすく",flead:"1 回の走行から 1 年の振り返りまで、DriveLens はデータを本当に見たくなるページに整えます。",
+feats:[["ホーム","充電率、航続距離、走行距離計、ソフトウェアバージョン、車内外の温度、地図上の現在地、今月の概要。"],
+["走行と充電","無限スクロールの一覧、速度で色分けしたルート地図、充電カーブ、走行ごとの天気、速度帯別の電費。"],
+["旅","複数の走行を 1 つの旅にまとめます。自動提案、カバー写真とメモ、シェアカードつき。"],
+["月次レポートと年間振り返り","走行距離、電力量、充電料金、自宅とスーパーチャージャーの内訳、足あとマップ、12 か月の推移、年間ハイライト。"],
+["バッテリー健全性","健全性、使用可能容量、劣化、充電サイクル。計算は TeslaMate の Battery Health ダッシュボードと同じです。"],
+["駐車中の電力消費","走行と走行のあいだの駐車で失った電力の日平均。しきい値を超えたら通知することもできます。"],
+["充電費用の統計","直近 12 か月の支出、平均単価、100 km あたりの費用。地点ごとに自宅・スーパーチャージャー・その他を固定できます。"],
+["Web プッシュ通知","走行が終わるとまとめを、毎月 1 日に月次レポートのお知らせを、ご自身のサーバーから送ります。"],
+["タイヤ空気圧","ホームに最新の空気圧、設定したしきい値を下回ると警告、7・30・90 日の履歴。"],
+["データの書き出し","走行と充電を CSV に、走行や旅のルートをタイムスタンプつきの GPX に書き出せます。"],
+["名前と料金を自分で","場所の名前を変更、充電料金を通貨を問わず手入力、場所名や旅の名前で検索。"],
+["3 言語とダークテーマ","日本語・English・中文、ライトとダークのテーマ、サーバー不要のデモモード。"]],
+ntag:"v1.6.0 · 2026 年 12 月 7 日",nh2:"新機能：クルマの 1 日を見渡し、よく行く場所を覚える",nlead:"下の 2 つは新機能をもとに描いた画面イメージで、データはデモ用です。",
+tlh:"1 日のタイムライン",mk:"イメージ · デモデータ",tld:"ホームの状態バッジをタップすると、その日の走行・充電・起動・待機・スリープ・オフラインを 24 時間のバーで確認できます。",
+tlaria:"1 日のタイムラインのイメージ",st:{asleep:"スリープ",online:"起動・待機",drive:"走行",charge:"充電",offline:"オフライン"},hm:(h,m)=>`${h} 時間 ${m} 分`,
+plh:"よく行く場所",pld:"到着回数・滞在時間・充電回数で場所をランキング。場所を開くと、そこでの走行と充電の記録を見られます。",sortaria:"並べ替え",
+sorts:["到着回数","滞在時間","充電回数"],fmt:[v=>`${v} 回`,v=>`${v} 時間`,v=>`${v} 回`],
+pn:["Demo Home","サンプル 会社の駐車場","サンプル スーパー","海老名 スーパーチャージャー（サンプル）","箱根湯本（サンプル）"],
+m1h:"旅のまとめカード",m1:"ルート、距離、運転時間、電力量、立ち寄った場所を 1 枚の縦長カードにまとめ、画像として保存できます。",
+m2h:"新しいバージョンを自動で読み込み",m2:"アプリに戻ったときに更新を確認し、見ているページを邪魔しません。プライベートウィンドウはもう不要です。",
+m3h:"わかりやすい場所の名前",m3:"名前のない場所は「—」と表示し、旅の充電料金は既定の通貨で合計します。",
+hh2:"データはあなたのサーバーとブラウザのあいだだけ",hlead:"Web アプリは静的ファイルで、あなたのサーバーに直接つながります。間に DriveLens のバックエンドはありません。",
+n1:"DriveLens Web アプリ",n1s:"スマートフォンや PC のブラウザで動作",n2s:"あなたのサーバー上の小さな読み取り専用 API（Rust）",ro:"読み取り専用",n3:"TeslaMate データベース",n3s:"PostgreSQL、テーブルは変更しません",
+p1h:"アドレスとトークンは端末の中だけ",p1:"ブラウザにだけ保存され、ご自身のサーバーにだけ送られます。",
+p2h:"テレメトリーなし",p2:"統計も追跡もありません。DriveLens 独自のデータは別の drivelens スキーマに置きます。",
+p3h:"完全にオープンソース",p3:"ライセンスは AGPL-3.0-or-later。サーバーイメージは amd64 と arm64 を用意しています。",
+qh2:"数行のコマンドで TeslaMate につなぐ",qlead:"前提：TeslaMate が Docker Compose で動いていて、マシンが x86_64 か ARM64 であること。",
+q1:"TeslaMate のフォルダで setup.sql と compose ファイルをダウンロードし、パスワードとトークンを生成します。",q2:"setup.sql を 1 回実行し、drivelens-api を起動します。",
+q3:"Cloudflare Tunnel か tailscale serve でサーバーに https のアドレスを用意します。",q4:"Web アプリを開き、そのアドレスとトークンを入力します。",
+guide:"インストールガイドを読む",guideUrl:"install.ja.md",copy:"コピー",copied:"コピーしました",copyFail:"選択してコピーしてください",
+ch2:"まずはデモモードで見てみる",clead:"サーバーは不要。すべての機能を試せます。",
+foot:"DriveLens は個人が開発・保守しており、無料で使えます。ライセンスは GNU AGPL-3.0-or-later。DriveLens は独立したプロジェクトで、Tesla, Inc. および TeslaMate プロジェクトとは関係ありません。地図 © OpenFreeMap / © OpenStreetMap contributors、天気データは Open-Meteo。",
+fl1:"リリース",fl2:"問題を報告",fl3:"コーヒーをおごる"}};
+
+const shotFiles=["home-light.jpg","drives.jpg","journey.jpg","report.jpg","share-card.jpg","home-dark.jpg"];
+const icons=['<path d="M5 13l1.6-4.4A2 2 0 0 1 8.5 7.3h7a2 2 0 0 1 1.9 1.3L19 13M4 13h16v4H4zM7 17v2M17 17v2"/>',
+ '<circle cx="6" cy="18" r="2"/><circle cx="18" cy="6" r="2"/><path d="M8 18h6a3 3 0 0 0 0-6h-4a3 3 0 0 1 0-6h6"/>',
+ '<path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2zM9 4v14M15 6v14"/>',
+ '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+ '<rect x="3" y="7" width="16" height="10" rx="2"/><path d="M21 11v2M6 10v4M9 10v4M12 10v4"/>',
+ '<path d="M20 14A8 8 0 1 1 10 4a6.5 6.5 0 0 0 10 10z"/>',
+ '<path d="M6 4l6 8 6-8M12 12v8M8 13h8M8 16.5h8"/>',
+ '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 20a2 2 0 0 0 4 0"/>',
+ '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/>',
+ '<path d="M6 3h8l4 4v14H6zM14 3v4h4M9 13h6M9 17h6"/>',
+ '<path d="M4 7h10M4 12h16M4 17h7"/><circle cx="18" cy="7" r="2"/>',
+ '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>'];
+const COL={asleep:"var(--violet)",online:"var(--amber)",drive:"var(--acc)",charge:"var(--green)",offline:"var(--gray)"};
+/* 时间线示意：演示数据，单位为分钟 */
+const day=[["asleep",0,455],["online",455,492],["drive",492,545],["online",545,560],["asleep",560,760],["online",760,775],["drive",775,830],["charge",830,872],["drive",872,930],["online",930,950],["asleep",950,1110],["drive",1110,1150],["charge",1150,1290],["offline",1290,1330],["asleep",1330,1440]];
+const tot={};day.forEach(([k,a,b])=>tot[k]=(tot[k]||0)+b-a);
+/* 常去地点示意：演示数据 [到达次数, 停留分钟, 充电次数] */
+const places=[[48,9120,31],[22,4210,0],[17,620,0],[6,190,6],[3,410,0]];
+let L='zh',cur=0;
+const $=id=>document.getElementById(id);
+const sh=$('shots'),ol=$('places'),seg=$('sort');
+const renderPlaces=()=>{
+  const t=T[L],i=cur;
+  const val=p=>i===1?Math.round(p[1]/60):p[i===0?0:2];
+  const rows=places.map((p,n)=>[t.pn[n],val(p)]).filter(r=>i!==2||r[1]>0).sort((a,b)=>b[1]-a[1]);
+  const max=rows.length?rows[0][1]:1;
+  ol.innerHTML=rows.map((r,n)=>`<li><span class="rk">${n+1}</span><span class="nm">${esc(r[0])}</span><span class="v num">${esc(t.fmt[i](r[1]))}</span><div class="bar"><span style="width:${Math.max(4,r[1]/max*100)}%"></span></div></li>`).join('');
+  seg.querySelectorAll('button').forEach((b,j)=>b.setAttribute('aria-pressed',String(j===cur)));
+};
+const apply=l=>{
+  L=T[l]?l:'zh';const t=T[L];
+  document.documentElement.lang=L==='zh'?'zh-CN':L;
+  document.title=t.title;
+  document.querySelectorAll('[data-t]').forEach(el=>{const v=t[el.dataset.t];if(typeof v==='string')el.textContent=v});
+  document.querySelectorAll('#lang-menu button').forEach(b=>b.setAttribute('aria-checked',String(b.dataset.l===L)));
+  $('lang-cur').textContent={zh:'中文',en:'English',ja:'日本語'}[L];
+  $('phones').setAttribute('aria-label',t.phones);
+  $('phones').querySelectorAll('img').forEach((im,i)=>im.alt=t.ph[i]);
+  sh.innerHTML=shotFiles.map((f,i)=>`<figure><img loading="lazy" src="shots/${f}" alt="${esc(t.shots[i])}"><figcaption>${esc(t.shots[i])}</figcaption></figure>`).join('');
+  $('prev').setAttribute('aria-label',t.prev);$('next').setAttribute('aria-label',t.next);
+  $('feat').innerHTML=t.feats.map(([h,d],i)=>`<div class="f"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[i]}</svg></div><h3>${esc(h)}</h3><p>${esc(d)}</p></div>`).join('');
+  $('tl').setAttribute('aria-label',t.tlaria);
+  $('tl').innerHTML=day.map(([k,a,b])=>`<span title="${esc(t.st[k])}" style="width:${(b-a)/14.4}%;background:${COL[k]}"></span>`).join('');
+  $('tlleg').innerHTML=Object.keys(COL).map(k=>`<div><i style="background:${COL[k]}"></i>${esc(t.st[k])}<b class="num">${esc(t.hm(Math.floor((tot[k]||0)/60),String((tot[k]||0)%60).padStart(2,'0')))}</b></div>`).join('');
+  seg.setAttribute('aria-label',t.sortaria);
+  seg.innerHTML=t.sorts.map((s,j)=>`<button type="button" id="sort-${j}">${esc(s)}</button>`).join('');
+  seg.querySelectorAll('button').forEach((b,j)=>b.addEventListener('click',()=>{cur=j;renderPlaces()}));
+  renderPlaces();
+  $('guide').href='https://github.com/zzflsxygod/drivelens/blob/main/docs/'+t.guideUrl;
+};
+const pick=()=>{
+  try{const q=new URLSearchParams(location.search).get('lang');if(q&&T[q])return q}catch(e){}
+  try{const s=localStorage.getItem('dl-site-lang');if(s&&T[s])return s}catch(e){}
+  const n=(navigator.language||'').toLowerCase();
+  return n.startsWith('zh')?'zh':n.startsWith('ja')?'ja':'en';
+};
+const lb=$('lang-btn'),lm=$('lang-menu');
+const items=()=>[...lm.querySelectorAll('button')];
+const openMenu=(f)=>{lm.hidden=false;lb.setAttribute('aria-expanded','true');const it=items();if(f)(it.find(b=>b.dataset.l===L)||it[0]).focus()};
+const closeMenu=(f)=>{lm.hidden=true;lb.setAttribute('aria-expanded','false');if(f)lb.focus()};
+lb.addEventListener('click',()=>lm.hidden?openMenu(false):closeMenu(false));
+lb.addEventListener('keydown',e=>{if(e.key==='ArrowDown'){e.preventDefault();openMenu(true)}});
+lm.addEventListener('keydown',e=>{const it=items(),i=it.indexOf(document.activeElement);
+  if(e.key==='Escape'){e.preventDefault();closeMenu(true)}
+  if(e.key==='ArrowDown'){e.preventDefault();it[(i+1)%it.length].focus()}
+  if(e.key==='ArrowUp'){e.preventDefault();it[(i-1+it.length)%it.length].focus()}});
+items().forEach(b=>b.addEventListener('click',()=>{apply(b.dataset.l);try{localStorage.setItem('dl-site-lang',L)}catch(e){}closeMenu(true)}));
+document.addEventListener('click',e=>{if(!lm.hidden&&!$('lang').contains(e.target))closeMenu(false)});
+apply(pick());
+const step=d=>{const f=sh.querySelector('figure');if(!f)return;sh.scrollBy({left:d*(f.offsetWidth+18),behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'})};
+$('prev').addEventListener('click',()=>step(-1));
+$('next').addEventListener('click',()=>step(1));
+sh.tabIndex=0;sh.addEventListener('keydown',e=>{if(e.key==='ArrowRight'){e.preventDefault();step(1)}if(e.key==='ArrowLeft'){e.preventDefault();step(-1)}});
+const cb=$('copy');
+cb.addEventListener('click',async()=>{const t=T[L];try{await navigator.clipboard.writeText($('cmd').textContent);cb.textContent=t.copied}catch(e){cb.textContent=t.copyFail}setTimeout(()=>cb.textContent=T[L].copy,1800)});
+}
+</script>
+</body>
+</html>
