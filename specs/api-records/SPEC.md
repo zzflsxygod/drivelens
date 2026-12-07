@@ -96,6 +96,7 @@ session. TeslaMate's tables are never modified; the overlay data lives in the se
 - **REC-031** When the journey tables are available, the system SHALL fill `journey_id` / `journey_name` with the journey the drive belongs to (or null); when they are not available, both SHALL be `null`. (src: api/src/main.rs:251-254, 405-408, 442)
 - **REC-032** When an `id` query parameter is sent, the system SHALL ignore it (it is not deserialized from the query string). (src: api/src/main.rs ListParams)
 - **REC-033** When `GET /api/drives` receives a `q` query parameter, the system SHALL trim it, ignore it when empty, truncate it to 100 Unicode scalars, escape `!` `%` `_` for `ILIKE … ESCAPE '!'`, and return only drives whose start or end display name (same expression as REC-003) matches case-insensitively as a substring. The filter SHALL combine with `car_id`, `before`/`paged` and `limit`/`offset`. (src: api/src/main.rs `list_drives` / `ilike_pattern` / `ListParams::search_pattern`; test: api/src/main.rs search_tests::search_pattern_trims_empty_and_caps, search_tests::ilike_pattern_wraps_and_escapes; issue #18)
+- **REC-034** When `GET /api/drives` receives `address_id` (API level 24), the system SHALL return only drives whose `start_address_id` or `end_address_id` is that address. The filter SHALL combine with the other parameters. (src: api/src/main.rs `list_drives`, `ListParams`; test: api/src/main.rs auth_tests::db_places)
 
 ### 3.4 Single drive and drive path
 
@@ -108,6 +109,7 @@ session. TeslaMate's tables are never modified; the overlay data lives in the se
 
 - **REC-050** When `GET /api/charges` is called, the system SHALL return only charging sessions whose `end_date` is set, ordered by `start_date` descending, then `id` descending, with the same `car_id`, `limit`, `offset`, `before` and `paged` semantics as REC-021…REC-028. (src: api/src/main.rs:317-321, 371-383)
 - **REC-051** When a charging session is returned, the system SHALL include `id`, `car_id`, `start_date`, `end_date`, `address` (REC-003), `geofence` (geofence name or null), `address_id`, `alias`, `latitude` / `longitude` (of the session's position), `charge_energy_added`, `charge_energy_used`, `cost`, `currency`, `cost_source`, `cost_note`, `teslamate_cost`, `default_currency`, `start_battery_level`, `end_battery_level`, `duration_min`, `outside_temp_avg`. (src: api/src/main.rs:133-162, 281-296)
+- **REC-052** When `GET /api/charges` receives `address_id` (API level 24), the system SHALL return only sessions whose `address_id` is that address, combined with the other parameters. (src: api/src/main.rs `list_charges`, `ListParams`; test: api/src/main.rs auth_tests::db_places)
 
 ### 3.6 Effective cost and currency
 
