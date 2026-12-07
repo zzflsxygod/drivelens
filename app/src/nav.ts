@@ -232,7 +232,9 @@ export function popPage(): boolean {
   schedule(); p.back(); return true;
 }
 
-function depth(): number {
+/** How far the UI is from the plain 首页 root: tab other than 首页, detail pages, sheets, menus, select mode.
+ *  0 = 首页 with nothing open (pwa.ts applies a waiting update only then, so a reload loses nothing). */
+export function depth(): number {
   const overlays = document.querySelectorAll("body > .modal").length + (hasOpenMenu() ? 1 : 0)
     + (document.querySelector("#j-menu:not([hidden])") ? 1 : 0) + (document.querySelector("#view #selmode.active") ? 1 : 0);
   if (document.body.classList.contains("setup-mode")) return overlays;   // the setup wizard: only its own sheets
