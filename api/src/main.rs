@@ -1320,7 +1320,7 @@ mod auth_tests {
         ex("DELETE FROM public.addresses WHERE display_name LIKE 'Category Test %'").await;
     }
 
-    /// Needs DRIVELENS_TEST_DATABASE_URL (see db_device_flow). api-journeys CB-1: PATCH `note: null` / "" clears the note,
+    /// Needs DRIVELENS_TEST_DATABASE_URL (see db_device_flow). api-journeys CB-2: repeated drive ids are ignored. api-journeys CB-1: PATCH `note: null` / "" clears the note,
     /// an absent `note` keeps it. api-auth CB-1: a reload that cannot reach the database keeps device tokens working,
     /// and the 401 for an unknown token keeps its `{"error":"unauthorized"}` body (the app signs out only on that).
     #[tokio::test]
@@ -1334,10 +1334,13 @@ mod auth_tests {
         let app = router(state.clone());
         let drive: i64 = sqlx::query_scalar("SELECT d.id::int8 FROM drives d WHERE d.end_date IS NOT NULL
             AND d.id NOT IN (SELECT drive_id FROM drivelens.journey_drives) ORDER BY d.id LIMIT 1").fetch_one(&db).await.unwrap();
-        let (st, j) = send(&app, "POST", "/api/journeys", Some(key), Some(serde_json::json!({"name": "note test", "note": "first", "drive_ids": [drive]}))).await;
+        // api-journeys CB-2: a repeated id is ignored on create and on replace (no misleading 409)
+        let (st, j) = send(&app, "POST", "/api/journeys", Some(key), Some(serde_json::json!({"name": "note test", "note": "first", "drive_ids": [drive, drive]}))).await;
         assert_eq!(st, StatusCode::OK, "{j}");
         let id = j["id"].as_i64().unwrap();
         let path = format!("/api/journeys/{id}");
+        let (st, j) = send(&app, "PUT", &format!("{path}/drives"), Some(key), Some(serde_json::json!({"drive_ids": [drive, drive]}))).await;
+        assert_eq!(st, StatusCode::OK, "duplicate ids on replace: {j}");
         let (st, j) = send(&app, "PATCH", &path, Some(key), Some(serde_json::json!({"name": "renamed"}))).await;
         assert_eq!((st, j["name"].as_str(), j["note"].as_str()), (StatusCode::OK, Some("renamed"), Some("first")), "absent note = unchanged");
         let (_, j) = send(&app, "PATCH", &path, Some(key), Some(serde_json::json!({"note": null}))).await;
@@ -1694,6 +1697,26 @@ async fn main() -> anyhow::Result<()> {
     let listener = tokio::net::TcpListener::bind(&bind).await?;
     tracing::info!("listening on {bind}");
     // ConnectInfo: the TCP peer address is the rate-limit key (see client_key)
-    axum::serve(listener, app.into_make_service_with_connect_info::<std::net::SocketAddr>()).await?;
+    // graceful shutdown on SIGTERM / Ctrl-C: in the image the binary is PID 1, which the kernel does not
+    // terminate on SIGTERM by default, so without this `docker stop` and Watchtower waited for SIGKILL
+    axum::serve(listener, app.into_make_service_with_connect_info::<std::net::SocketAddr>())
+        .with_graceful_shutdown(shutdown_signal()).await?;
+    tracing::info!("shut down");
     Ok(())
+}
+
+/// Resolves on Ctrl-C or SIGTERM; in-flight requests then finish, new connections are refused.
+async fn shutdown_signal() {
+    let ctrl_c = async { let _ = tokio::signal::ctrl_c().await; };
+    #[cfg(unix)]
+    let term = async {
+        match tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) {
+            Ok(mut s) => { s.recv().await; }
+            Err(e) => { tracing::warn!("cannot listen for SIGTERM: {e}"); std::future::pending::<()>().await; }
+        }
+    };
+    #[cfg(not(unix))]
+    let term = std::future::pending::<()>();
+    tokio::select! { _ = ctrl_c => {}, _ = term => {} }
+    tracing::info!("shutdown signal received");
 }

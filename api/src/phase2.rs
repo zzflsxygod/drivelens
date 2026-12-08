@@ -127,6 +127,8 @@ pub async fn weather(State(s): State<AppState>, Path(id): Path<i64>) -> Result<R
     let mut failed = false;
     if !need.is_empty() {
         let client = reqwest::Client::builder().timeout(std::time::Duration::from_secs(15)).build()?;
+        // at most 20 cells per request; the rest fill in on a later request, so the answer is partial
+        if need.len() > 20 { failed = true; }
         for ((la, lo), (d0, d1)) in need.into_iter().take(20) {
             match fetch_open_meteo(&client, la, lo, &d0, &d1).await {
                 Ok(rows) if !rows.is_empty() => {
