@@ -98,13 +98,17 @@ nav .links a:hover{color:#fff}
 .mock h3{display:flex;justify-content:space-between;gap:10px}
 .mock h3 small{font-weight:400;font-size:13px;color:var(--muted)}
 .mock .desc{font-size:15px;color:var(--muted);margin:6px 0 16px}
-.tl{display:flex;height:34px;border-radius:10px;overflow:hidden;background:var(--sub)}
-.tl span{display:block;height:100%}
-.ticks{display:flex;justify-content:space-between;font-size:12px;color:var(--muted);margin-top:6px}
-.legend{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 18px;margin-top:16px}
-.legend div{display:flex;align-items:center;gap:8px;font-size:14px}
-.legend i{width:12px;height:12px;border-radius:4px;flex:none}
-.legend b{margin-left:auto;font-weight:600;white-space:nowrap}
+.dv{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.dv li{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 14px}
+.dv .r1{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
+.dv .rt{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dv .r2{font-size:13px;color:var(--muted);margin-top:2px}
+.dv .fold{margin-top:8px;border:0;background:var(--sub);color:var(--ink2);font:600 13px "Noto Sans SC",sans-serif;padding:6px 12px;border-radius:999px;cursor:pointer;min-height:32px}
+.dv .rp{margin-top:8px;padding:8px 12px;border-left:3px solid var(--acc);background:var(--sub);border-radius:8px;font-size:13px}
+.dv .rp b{font-weight:600}
+.dsum{display:flex;justify-content:space-between;font-size:14px;color:var(--muted);margin-bottom:10px}
+.note{font-size:13px;color:var(--muted);margin-top:12px}
+.pl .nm small{display:block;font-weight:400;font-size:12px;color:var(--muted)}
 .seg{display:inline-flex;background:var(--sub);border-radius:999px;padding:3px;margin-bottom:14px;flex-wrap:wrap}
 .seg button{border:0;background:transparent;color:var(--ink2);font:600 14px "Noto Sans SC",sans-serif;padding:8px 14px;border-radius:999px;cursor:pointer;min-height:38px}
 .seg button[aria-pressed=true]{background:var(--card);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.12)}
@@ -168,7 +172,7 @@ footer .fl{display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start}
 <body>
 <nav><div class="wrap">
   <a class="logo" href="#top"><i aria-hidden="true"></i>DriveLens</a>
-  <div class="links"><a href="#screens" data-t="nav1">界面</a><a href="#features" data-t="nav2">功能</a><a href="#new" data-t="nav3">v1.6.0 新功能</a><a href="#how" data-t="nav4">工作方式</a><a href="#start" data-t="nav5">开始使用</a></div>
+  <div class="links"><a href="#screens" data-t="nav1">界面</a><a href="#features" data-t="nav2">功能</a><a href="#new" data-t="nav3">v1.7.0 新功能</a><a href="#how" data-t="nav4">工作方式</a><a href="#start" data-t="nav5">开始使用</a></div>
   <div class="lang" id="lang">
     <button type="button" id="lang-btn" aria-haspopup="true" aria-expanded="false" aria-controls="lang-menu"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg><span id="lang-cur">中文</span><svg class="chev" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
     <ul class="lang-menu" id="lang-menu" role="menu" hidden>
@@ -220,28 +224,28 @@ footer .fl{display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start}
 </div></section>
 
 <section class="band newband" id="new"><div class="wrap">
-  <span class="tag" data-t="ntag">v1.6.0 · 2026 年 12 月 7 日</span>
-  <h2 data-t="nh2">新版本：看清车的一整天，记住常去的地方</h2>
+  <span class="tag" data-t="ntag">v1.7.0 · 2026 年 12 月 8 日</span>
+  <h2 data-t="nh2">新版本：挪车不再算两次，同名地点合成一个</h2>
   <p class="lead" data-t="nlead">下面两张是按新功能画的界面示意，数据为演示用。</p>
   <div class="two">
     <div class="mock">
-      <h3><span data-t="tlh">一天的时间线</span> <small data-t="mk">示意 · 演示数据</small></h3>
-      <p class="desc" data-t="tld">点首页的状态标签，就能在 24 小时时间轴上看到车这一天的驾驶、充电、唤醒待机、休眠和离线。</p>
-      <div class="tl" id="tl" role="img"></div>
-      <div class="ticks num"><span>0:00</span><span>6:00</span><span>12:00</span><span>18:00</span><span>24:00</span></div>
-      <div class="legend" id="tlleg"></div>
+      <h3><span data-t="rph">挪车合并</span> <small data-t="mk">示意 · 演示数据</small></h3>
+      <p class="desc" data-t="rpd">停好车后又挪了几米（进车库、换车位），这段短行程会并进前一次到达，不再多算一次行程和一次到达。</p>
+      <div class="dsum"><span data-t="rpday">今天 · 2 次行程</span><span class="num" id="rpsum"></span></div>
+      <ul class="dv" id="drives"></ul>
+      <p class="note" data-t="rpset">设置 › 挪车合并：到达后多久内（默认 10 分钟）、多短（默认 1 km）的行程算挪车。里程和能耗仍然计入，和 TeslaMate 对得上。</p>
     </div>
     <div class="mock">
-      <h3><span data-t="plh">常去地点</span> <small data-t="mk">示意 · 演示数据</small></h3>
-      <p class="desc" data-t="pld">按到达次数、停留时长或充电次数给去过的地点排行，点进地点能看那里的行程和充电记录。</p>
+      <h3><span data-t="plh">同名地点合成一个</span> <small data-t="mk">示意 · 演示数据</small></h3>
+      <p class="desc" data-t="pld">改成同一个名字的地址，或在同一个 TeslaMate 地理围栏里的地址，在常去地点里算作一个地方，到达次数、停留时间和充电都加在一起。</p>
       <div class="seg" id="sort" role="group"></div>
       <ol class="pl" id="places"></ol>
     </div>
   </div>
   <div class="minor">
-    <div><h3 data-t="m1h">旅程总结卡片</h3><p data-t="m1">一张竖版卡片总结整趟旅程：路线、里程、驾驶时间、能耗和途经地点，可以保存成图片。</p></div>
-    <div><h3 data-t="m2h">新版本自动加载</h3><p data-t="m2">回到应用时自动检查更新，不打断你正在看的页面，不用再开隐私窗口。</p></div>
-    <div><h3 data-t="m3h">更清楚的地点名称</h3><p data-t="m3">没有名称的地点显示「—」，旅程的充电费用按你的默认币种合计。</p></div>
+    <div><h3 data-t="m1h">小问题修复</h3><p data-t="m1">缺少电量时显示「—」而不是「null%」；中文和日文的短日期按你所在时区显示；过去月份的地图标题不再写「本月」。</p></div>
+    <div><h3 data-t="m2h">服务器更新更快</h3><p data-t="m2">Watchtower 更新时 API 一秒内停止，不再等 10 秒被强制结束，正在处理的请求会先完成。</p></div>
+    <div><h3 data-t="m3h">天气数据提示</h3><p data-t="m3">很长的旅程一次取不全天气时会提示，剩下的下次打开时补齐。</p></div>
   </div>
 </div></section>
 
@@ -298,7 +302,7 @@ docker compose -f docker-compose.yml -f docker-compose.drivelens.yml up -d drive
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const T={
 zh:{title:"DriveLens · TeslaMate 的开源 Web 应用",
-nav1:"界面",nav2:"功能",nav3:"v1.6.0 新功能",nav4:"工作方式",nav5:"开始使用",
+nav1:"界面",nav2:"功能",nav3:"v1.7.0 新功能",nav4:"工作方式",nav5:"开始使用",
 h1:"把 TeslaMate 的数据，变成每天想打开看的样子",
 sub:"DriveLens 是一个开源的 Web 应用，读取你自己服务器上的 TeslaMate 数据，用以手机为主的简洁界面展示车辆状态、行程、充电、月度报告和电池健康度。适用于 Tesla 车主的自建 TeslaMate。",
 ctaDemo:"试用演示模式",ctaApp:"打开网页版",ctaGh:"在 GitHub 上查看",
@@ -321,15 +325,17 @@ feats:[["首页车况","电量、续航、里程表、软件版本、车内外�
 ["导出数据","行程和充电导出成 CSV，单次行程或旅程导出成带时间戳的 GPX。"],
 ["地点和费用自定义","给地点改名、手动录入任意币种的充电费用，按地点或旅程名称搜索。"],
 ["三种语言与深色主题","中文、English、日本語，浅色和深色主题，还有不需要服务器的演示模式。"]],
-ntag:"v1.6.0 · 2026 年 12 月 7 日",nh2:"新版本：看清车的一整天，记住常去的地方",nlead:"下面两张是按新功能画的界面示意，数据为演示用。",
-tlh:"一天的时间线",mk:"示意 · 演示数据",tld:"点首页的状态标签，就能在 24 小时时间轴上看到车这一天的驾驶、充电、唤醒待机、休眠和离线。",
-tlaria:"一天的时间线示意",st:{asleep:"休眠",online:"唤醒待机",drive:"驾驶",charge:"充电",offline:"离线"},hm:(h,m)=>`${h} 小时 ${m} 分`,
-plh:"常去地点",pld:"按到达次数、停留时长或充电次数给去过的地点排行，点进地点能看那里的行程和充电记录。",sortaria:"排序方式",
-sorts:["到达次数","停留时长","充电次数"],fmt:[v=>`${v} 次`,v=>`${v} 小时`,v=>`${v} 次`],
-pn:["Demo Home","示例公司停车场","示例超市","海老名 超充站（示例）","箱根 汤本（示例）"],
-m1h:"旅程总结卡片",m1:"一张竖版卡片总结整趟旅程：路线、里程、驾驶时间、能耗和途经地点，可以保存成图片。",
-m2h:"新版本自动加载",m2:"回到应用时自动检查更新，不打断你正在看的页面，不用再开隐私窗口。",
-m3h:"更清楚的地点名称",m3:"没有名称的地点显示「—」，旅程的充电费用按你的默认币种合计。",
+ntag:"v1.7.0 · 2026 年 12 月 8 日",nh2:"新版本：挪车不再算两次，同名地点合成一个",nlead:"下面两张是按新功能画的界面示意，数据为演示用。",
+rph:"挪车合并",mk:"示意 · 演示数据",rpd:"停好车后又挪了几米（进车库、换车位），这段短行程会并进前一次到达，不再多算一次行程和一次到达。",
+rpday:"今天 · 2 次行程",rpsum:"36.6 km",rpfold:n=>`含 ${n} 次挪车`,rptag:"挪车",
+dr:[["18:42","示例公司停车场 → Demo Home","18.4 km · 32 分钟"],["08:05","Demo Home → 示例公司停车场","18.1 km · 35 分钟"]],rp:["18:51","Demo Home → Demo Home","0.1 km · 2 分钟"],
+rpset:"设置 › 挪车合并：到达后多久内（默认 10 分钟）、多短（默认 1 km）的行程算挪车。里程和能耗仍然计入，和 TeslaMate 对得上。",
+plh:"同名地点合成一个",pld:"改成同一个名字的地址，或在同一个 TeslaMate 地理围栏里的地址，在常去地点里算作一个地方，到达次数、停留时间和充电都加在一起。",sortaria:"对比",
+sorts:["合并前","合并后"],fmt:v=>`${v} 次`,addrs:n=>`${n} 个地址`,
+pn:["Demo Home","示例公司停车场","示例超市"],
+m1h:"小问题修复",m1:"缺少电量时显示「—」而不是「null%」；中文和日文的短日期按你所在时区显示；过去月份的地图标题不再写「本月」。",
+m2h:"服务器更新更快",m2:"Watchtower 更新时 API 一秒内停止，不再等 10 秒被强制结束，正在处理的请求会先完成。",
+m3h:"天气数据提示",m3:"很长的旅程一次取不全天气时会提示，剩下的下次打开时补齐。",
 hh2:"数据只在你自己的服务器和浏览器之间",hlead:"网页版只是静态文件，直接连接你的服务器，中间没有任何 DriveLens 后台。",
 n1:"DriveLens 网页版",n1s:"在你的手机或电脑浏览器里运行",n2s:"你服务器上的小型只读 API（Rust）",ro:"只读",n3:"TeslaMate 数据库",n3s:"PostgreSQL，表不会被修改",
 p1h:"地址和 Token 只存在本地",p1:"它们只保存在你的浏览器里，只会发送到你自己的服务器。",
@@ -344,7 +350,7 @@ foot:"DriveLens 由一个人开发维护，免费使用，采用 GNU AGPL-3.0-or
 fl1:"更新记录",fl2:"反馈问题",fl3:"请我喝杯咖啡"},
 
 en:{title:"DriveLens · open-source web app for TeslaMate",
-nav1:"Screens",nav2:"Features",nav3:"New in v1.6.0",nav4:"How it works",nav5:"Get started",
+nav1:"Screens",nav2:"Features",nav3:"New in v1.7.0",nav4:"How it works",nav5:"Get started",
 h1:"Your TeslaMate data, the way you actually want to see it",
 sub:"DriveLens is an open-source web app for your self-hosted TeslaMate. It reads the data on your own server and shows your car, drives, charging, monthly reports and battery health in a clean, mobile-first interface. Made for Tesla owners who run TeslaMate.",
 ctaDemo:"Try the demo",ctaApp:"Open the web app",ctaGh:"View on GitHub",
@@ -367,15 +373,17 @@ feats:[["Home","State of charge, range, odometer, software version, temperatures
 ["Data export","Export drives and charges as CSV, and a drive or journey as GPX with a timestamp on every point."],
 ["Your names and costs","Rename places, enter charging costs in any currency, and search by place or journey name."],
 ["Three languages, light and dark","English, 中文 and 日本語, light and dark themes, and a demo mode that needs no server."]],
-ntag:"v1.6.0 · December 7, 2026",nh2:"New: see your car's whole day, and the places you go most",nlead:"The two panels below are mock-ups of the new features, drawn with demo data.",
-tlh:"Day timeline",mk:"Mock-up · demo data",tld:"Tap the state badge on Home to see driving, charging, awake, asleep and offline time for the whole day on a 24-hour bar.",
-tlaria:"Day timeline mock-up",st:{asleep:"Asleep",online:"Awake",drive:"Driving",charge:"Charging",offline:"Offline"},hm:(h,m)=>`${h} h ${m} min`,
-plh:"Frequent places",pld:"Rank the places you visit by arrivals, time spent or charges. Open a place to see its drives and charging sessions.",sortaria:"Sort by",
-sorts:["Arrivals","Time spent","Charges"],fmt:[v=>`${v}×`,v=>`${v} h`,v=>`${v}×`],
-pn:["Demo Home","Sample office car park","Sample supermarket","Ebina Supercharger (sample)","Hakone-Yumoto (sample)"],
-m1h:"Journey summary card",m1:"A portrait card that sums up a whole trip: route, distance, driving time, energy and the places you stopped. Save it as an image.",
-m2h:"New versions load by themselves",m2:"The app checks for updates when you come back to it, without interrupting the page you are on. No private window needed.",
-m3h:"Clearer place names",m3:"Places with no name show \"—\", and a journey's charging cost adds up in your default currency.",
+ntag:"v1.7.0 · December 8, 2026",nh2:"New: re-parking no longer counts twice, and same-name places are one place",nlead:"The two panels below are mock-ups of the new features, drawn with demo data.",
+rph:"Re-park merging",mk:"Mock-up · demo data",rpd:"Park, then move the car a few metres (into the garage, to the next bay): that short drive is merged into the arrival before it, so it no longer counts as an extra drive and arrival.",
+rpday:"Today · 2 drives",rpsum:"36.6 km",rpfold:n=>`Includes ${n} re-park`,rptag:"Re-park",
+dr:[["18:42","Sample office car park → Demo Home","18.4 km · 32 min"],["08:05","Demo Home → Sample office car park","18.1 km · 35 min"]],rp:["18:51","Demo Home → Demo Home","0.1 km · 2 min"],
+rpset:"Settings › Re-park merging: how soon after arriving (default 10 min) and how short (default 1 km) such a drive is. Distance and energy still count, so totals match TeslaMate.",
+plh:"Same-name places are one place",pld:"Addresses you renamed to the same name, or that lie in the same TeslaMate geofence, count as one place in Frequent places, with arrivals, time and charges added up.",sortaria:"Compare",
+sorts:["Before","After"],fmt:v=>`${v}×`,addrs:n=>`${n} addresses`,
+pn:["Demo Home","Sample office car park","Sample supermarket"],
+m1h:"Small fixes",m1:"\"—\" instead of \"null%\" for a missing battery level; short dates show your own day in every language; past months' maps no longer say \"this month\".",
+m2h:"Faster server updates",m2:"The API stops within a second when Watchtower updates it, instead of waiting 10 seconds to be killed; requests in progress finish first.",
+m3h:"Weather note",m3:"When a long journey can't get all its weather at once, the app says so; the rest fills in next time.",
 hh2:"Your data stays between your server and your browser",hlead:"The web app is static files that talk straight to your server. There is no DriveLens backend in between.",
 n1:"DriveLens web app",n1s:"Runs in the browser on your phone or computer",n2s:"A small read-only API on your server (Rust)",ro:"read-only",n3:"TeslaMate database",n3s:"PostgreSQL, tables are never changed",
 p1h:"Address and token stay on your device",p1:"They are stored only in your browser and sent only to your own server.",
@@ -390,7 +398,7 @@ foot:"DriveLens is built and maintained by one person, free to use and licensed 
 fl1:"Releases",fl2:"Report an issue",fl3:"Buy me a coffee"},
 
 ja:{title:"DriveLens · TeslaMate のためのオープンソース Web アプリ",
-nav1:"画面",nav2:"機能",nav3:"v1.6.0 の新機能",nav4:"しくみ",nav5:"はじめる",
+nav1:"画面",nav2:"機能",nav3:"v1.7.0 の新機能",nav4:"しくみ",nav5:"はじめる",
 h1:"TeslaMate のデータを、毎日開きたくなる画面に",
 sub:"DriveLens はオープンソースの Web アプリです。ご自身のサーバーにある TeslaMate のデータを読み、クルマの状態、走行、充電、月次レポート、バッテリー健全性を、スマートフォン向けのすっきりした画面で表示します。TeslaMate を自分で運用している Tesla オーナー向けです。",
 ctaDemo:"デモを試す",ctaApp:"Web アプリを開く",ctaGh:"GitHub で見る",
@@ -413,15 +421,17 @@ feats:[["ホーム","充電率、航続距離、走行距離計、ソフトウ�
 ["データの書き出し","走行と充電を CSV に、走行や旅のルートをタイムスタンプつきの GPX に書き出せます。"],
 ["名前と料金を自分で","場所の名前を変更、充電料金を通貨を問わず手入力、場所名や旅の名前で検索。"],
 ["3 言語とダークテーマ","日本語・English・中文、ライトとダークのテーマ、サーバー不要のデモモード。"]],
-ntag:"v1.6.0 · 2026 年 12 月 7 日",nh2:"新機能：クルマの 1 日を見渡し、よく行く場所を覚える",nlead:"下の 2 つは新機能をもとに描いた画面イメージで、データはデモ用です。",
-tlh:"1 日のタイムライン",mk:"イメージ · デモデータ",tld:"ホームの状態バッジをタップすると、その日の走行・充電・起動・待機・スリープ・オフラインを 24 時間のバーで確認できます。",
-tlaria:"1 日のタイムラインのイメージ",st:{asleep:"スリープ",online:"起動・待機",drive:"走行",charge:"充電",offline:"オフライン"},hm:(h,m)=>`${h} 時間 ${m} 分`,
-plh:"よく行く場所",pld:"到着回数・滞在時間・充電回数で場所をランキング。場所を開くと、そこでの走行と充電の記録を見られます。",sortaria:"並べ替え",
-sorts:["到着回数","滞在時間","充電回数"],fmt:[v=>`${v} 回`,v=>`${v} 時間`,v=>`${v} 回`],
-pn:["Demo Home","サンプル 会社の駐車場","サンプル スーパー","海老名 スーパーチャージャー（サンプル）","箱根湯本（サンプル）"],
-m1h:"旅のまとめカード",m1:"ルート、距離、運転時間、電力量、立ち寄った場所を 1 枚の縦長カードにまとめ、画像として保存できます。",
-m2h:"新しいバージョンを自動で読み込み",m2:"アプリに戻ったときに更新を確認し、見ているページを邪魔しません。プライベートウィンドウはもう不要です。",
-m3h:"わかりやすい場所の名前",m3:"名前のない場所は「—」と表示し、旅の充電料金は既定の通貨で合計します。",
+ntag:"v1.7.0 · 2026 年 12 月 8 日",nh2:"新機能：駐車し直しを二重に数えず、同じ名前の場所はひとつに",nlead:"下の 2 つは新機能をもとに描いた画面イメージで、データはデモ用です。",
+rph:"駐車し直しをまとめる",mk:"イメージ · デモデータ",rpd:"駐車したあと数メートル動かした（車庫に入れた、隣の区画に移した）短い走行は、その前の到着にまとめられ、走行回数や到着回数に数えなくなりました。",
+rpday:"今日 · 走行 2 回",rpsum:"36.6 km",rpfold:n=>`駐車し直し ${n} 回を含む`,rptag:"駐車し直し",
+dr:[["18:42","サンプル 会社の駐車場 → Demo Home","18.4 km · 32 分"],["08:05","Demo Home → サンプル 会社の駐車場","18.1 km · 35 分"]],rp:["18:51","Demo Home → Demo Home","0.1 km · 2 分"],
+rpset:"設定 › 駐車し直しのまとめ：到着後どのくらい以内（既定 10 分）、どのくらい短い（既定 1 km）走行を対象にするか。距離と電力量は合計に含むので、TeslaMate と一致します。",
+plh:"同じ名前の場所はひとつに",pld:"同じ名前に変更した住所や、同じ TeslaMate ジオフェンス内の住所は、よく行く場所でひとつの場所として数え、到着回数・滞在時間・充電を合算します。",sortaria:"比較",
+sorts:["まとめる前","まとめた後"],fmt:v=>`${v} 回`,addrs:n=>`住所 ${n} 件`,
+pn:["Demo Home","サンプル 会社の駐車場","サンプル スーパー"],
+m1h:"細かな修正",m1:"電池残量がないときは「null%」ではなく「—」；中国語と日本語の短い日付はお使いのタイムゾーンで表示；過去の月の地図に「今月」と出なくなりました。",
+m2h:"サーバーの更新が速く",m2:"Watchtower の更新時、API は 10 秒待って強制終了されるのではなく、処理中のリクエストを終えて 1 秒以内に止まります。",
+m3h:"天気データのお知らせ",m3:"長い旅で天気を一度に取りきれないときはお知らせし、残りは次に開いたときに補います。",
 hh2:"データはあなたのサーバーとブラウザのあいだだけ",hlead:"Web アプリは静的ファイルで、あなたのサーバーに直接つながります。間に DriveLens のバックエンドはありません。",
 n1:"DriveLens Web アプリ",n1s:"スマートフォンや PC のブラウザで動作",n2s:"あなたのサーバー上の小さな読み取り専用 API（Rust）",ro:"読み取り専用",n3:"TeslaMate データベース",n3s:"PostgreSQL、テーブルは変更しません",
 p1h:"アドレスとトークンは端末の中だけ",p1:"ブラウザにだけ保存され、ご自身のサーバーにだけ送られます。",
@@ -448,22 +458,28 @@ const icons=['<path d="M5 13l1.6-4.4A2 2 0 0 1 8.5 7.3h7a2 2 0 0 1 1.9 1.3L19 13
  '<path d="M6 3h8l4 4v14H6zM14 3v4h4M9 13h6M9 17h6"/>',
  '<path d="M4 7h10M4 12h16M4 17h7"/><circle cx="18" cy="7" r="2"/>',
  '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>'];
-const COL={asleep:"var(--violet)",online:"var(--amber)",drive:"var(--acc)",charge:"var(--green)",offline:"var(--gray)"};
-/* 时间线示意：演示数据，单位为分钟 */
-const day=[["asleep",0,455],["online",455,492],["drive",492,545],["online",545,560],["asleep",560,760],["online",760,775],["drive",775,830],["charge",830,872],["drive",872,930],["online",930,950],["asleep",950,1110],["drive",1110,1150],["charge",1150,1290],["offline",1290,1330],["asleep",1330,1440]];
-const tot={};day.forEach(([k,a,b])=>tot[k]=(tot[k]||0)+b-a);
-/* 常去地点示意：演示数据 [到达次数, 停留分钟, 充电次数] */
-const places=[[48,9120,31],[22,4210,0],[17,620,0],[6,190,6],[3,410,0]];
-let L='zh',cur=0;
+/* 地点合并示意：演示数据 [名称序号, 到达次数] */
+const before=[[0,31],[1,22],[0,14],[2,11],[2,6]];
+let L='zh',cur=1,open=true;
 const $=id=>document.getElementById(id);
 const sh=$('shots'),ol=$('places'),seg=$('sort');
 const renderPlaces=()=>{
-  const t=T[L],i=cur;
-  const val=p=>i===1?Math.round(p[1]/60):p[i===0?0:2];
-  const rows=places.map((p,n)=>[t.pn[n],val(p)]).filter(r=>i!==2||r[1]>0).sort((a,b)=>b[1]-a[1]);
-  const max=rows.length?rows[0][1]:1;
-  ol.innerHTML=rows.map((r,n)=>`<li><span class="rk">${n+1}</span><span class="nm">${esc(r[0])}</span><span class="v num">${esc(t.fmt[i](r[1]))}</span><div class="bar"><span style="width:${Math.max(4,r[1]/max*100)}%"></span></div></li>`).join('');
+  const t=T[L];
+  let rows=before.map(([k,v])=>[k,v,1]);
+  if(cur===1){const m={};before.forEach(([k,v])=>{m[k]=m[k]||[k,0,0];m[k][1]+=v;m[k][2]++});rows=Object.values(m)}
+  rows.sort((a,b)=>b[1]-a[1]);
+  const max=rows[0][1];
+  ol.innerHTML=rows.map((r,n)=>`<li><span class="rk">${n+1}</span><span class="nm">${esc(t.pn[r[0]])}${r[2]>1?`<small>${esc(t.addrs(r[2]))}</small>`:''}</span><span class="v num">${esc(t.fmt(r[1]))}</span><div class="bar"><span style="width:${Math.max(4,r[1]/max*100)}%"></span></div></li>`).join('');
   seg.querySelectorAll('button').forEach((b,j)=>b.setAttribute('aria-pressed',String(j===cur)));
+};
+const renderDrives=()=>{
+  const t=T[L];
+  const li=([tm,rt,st],extra='')=>`<li><div class="r1"><span class="rt">${esc(rt)}</span><span class="num">${esc(tm)}</span></div><div class="r2 num">${esc(st)}</div>${extra}</li>`;
+  const fold=`<button type="button" class="fold" id="rpfold" aria-expanded="${open}" aria-controls="rpbox">${esc(t.rpfold(1))} ${open?'▾':'▸'}</button>`+
+    `<div class="rp" id="rpbox"${open?'':' hidden'}><div class="r1"><span><b>${esc(t.rptag)}</b> · ${esc(t.rp[1])}</span><span class="num">${esc(t.rp[0])}</span></div><div class="r2 num">${esc(t.rp[2])}</div></div>`;
+  $('drives').innerHTML=li(t.dr[0],fold)+li(t.dr[1]);
+  $('rpsum').textContent=t.rpsum;
+  $('rpfold').addEventListener('click',()=>{open=!open;renderDrives()});
 };
 const apply=l=>{
   L=T[l]?l:'zh';const t=T[L];
@@ -477,9 +493,7 @@ const apply=l=>{
   sh.innerHTML=shotFiles.map((f,i)=>`<figure><img loading="lazy" src="shots/${f}" alt="${esc(t.shots[i])}"><figcaption>${esc(t.shots[i])}</figcaption></figure>`).join('');
   $('prev').setAttribute('aria-label',t.prev);$('next').setAttribute('aria-label',t.next);
   $('feat').innerHTML=t.feats.map(([h,d],i)=>`<div class="f"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[i]}</svg></div><h3>${esc(h)}</h3><p>${esc(d)}</p></div>`).join('');
-  $('tl').setAttribute('aria-label',t.tlaria);
-  $('tl').innerHTML=day.map(([k,a,b])=>`<span title="${esc(t.st[k])}" style="width:${(b-a)/14.4}%;background:${COL[k]}"></span>`).join('');
-  $('tlleg').innerHTML=Object.keys(COL).map(k=>`<div><i style="background:${COL[k]}"></i>${esc(t.st[k])}<b class="num">${esc(t.hm(Math.floor((tot[k]||0)/60),String((tot[k]||0)%60).padStart(2,'0')))}</b></div>`).join('');
+  renderDrives();
   seg.setAttribute('aria-label',t.sortaria);
   seg.innerHTML=t.sorts.map((s,j)=>`<button type="button" id="sort-${j}">${esc(s)}</button>`).join('');
   seg.querySelectorAll('button').forEach((b,j)=>b.addEventListener('click',()=>{cur=j;renderPlaces()}));
