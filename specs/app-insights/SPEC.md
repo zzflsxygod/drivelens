@@ -225,6 +225,7 @@ In demo mode each key is renamed by `skey()` to `drivelens-demo~battery-…`. (s
 - **AINS-172** The Drives list SHALL page through `GET /api/drives?car_id=&address_id=` (REC-034) with month headers counting the loaded drives and an Arrive / Depart mark; the Charges list SHALL page through `GET /api/charges?car_id=&address_id=` (REC-052). Tapping an item SHALL open the drive or charge, and back SHALL return to the same list and scroll position. (src: app/src/places.ts `showPlace`; src: app/src/main.ts `openPlace`)
 - **AINS-173** Stays of a day or more SHALL be shown as days and hours (`pl.dh`), shorter ones as `fmtDur`. (src: app/src/places.ts `fmtStay`)
 - **AINS-174** The places page SHALL open from the Home card (HOME-093) and from `?view=places`; a place page from `?view=place:<address id>`. (src: app/src/main.ts `openPlaces`, `openPlace`, `openView`)
+- **AINS-175** With API level 25, a place page SHALL use every address of the place (`address_ids`): its lists SHALL request `address_ids=` when the place has more than one address (else `address_id=`), Arrive SHALL mean the drive ends at any of them, the drive list SHALL fold repositionings as AJRN-160 with month headers counting drives without them, and renaming SHALL rename every address of the place (the dialog says how many). (src: app/src/places.ts `showPlace`; src: app/src/main.ts `renameDialog`)
 
 ## 4. Key design decisions
 

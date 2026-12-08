@@ -169,7 +169,8 @@ drivelens-api sends Web Push notifications to the browsers where the user turned
 - **PUSH-090** When the trip check runs and `drive_watermark` does not exist in `push_state`, the system SHALL set it to the highest `drives.id`, or 0 when there are none, and send nothing. Past drives are not backfilled. (src: api/src/push.rs:254-259; comment: api/src/push.rs:251)
 - **PUSH-091** When the trip check finds drives with `id > drive_watermark` that have an `end_date` and are not in `drive_sent`, the system SHALL send a trip summary for each such drive, provided:
   - the drive ended less than 6 hours ago;
-  - its distance is at least 0.1 km.
+  - its distance is at least 0.1 km;
+  - it is not a repositioning (api-insights INS-231; since API level 25). A failed check counts as "not a repositioning".
 
   The summary goes to every subscription with `trip_summary = true` whose `car_ids` is `NULL`, empty, or contains the drive's car. (src: api/src/push.rs:15, 266-279, 307)
 - **PUSH-092** When a finished drive above the watermark is processed, the system SHALL add it to `drive_sent` whether or not a notification was sent. Drives found after a long downtime are therefore marked as seen without a notification. (src: api/src/push.rs:271-282; comment: api/src/push.rs:14)
