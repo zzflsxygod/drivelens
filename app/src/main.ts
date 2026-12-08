@@ -30,6 +30,7 @@ import { showReport as renderReport, nowMonth } from "./report";
 import { showYear as renderYear, nowYear, seasonalYear } from "./year";
 import { showTimeline, timelineDay } from "./timeline";
 import { showPlaces, showPlace, placesCardHTML, type PlacesResp, type PlacesNav } from "./places";
+import { mountRepositionSettings, reposBadge } from "./repos";
 import { batteryCardHTML, showBattery, vampireCardHTML, showVampire, chargingCostCardHTML, showChargingCosts, type Battery, type Vampire, type ChargingCosts } from "./insights";
 import { showTpmsHistory } from "./tpms";
 import { showDrivesTab, restoreDismissed, type Ctx as JourneyCtx } from "./journey";
@@ -65,14 +66,19 @@ function place(name: string | null, addressId: number | null, alias: string | nu
   return `<span class="place" data-addr="${addressId}" data-name="${esc(name)}" data-alias="${alias ? 1 : 0}"${c}>${esc(name)}<span class="pen">✎</span></span>`;
 }
 
-function renameDialog(addressId: number, current: string, hasAlias: boolean, onDone: () => void, cat?: PlaceCat) {
+/** `addressId`: one address, or every address of a merged place (api_level 25), which are renamed together. */
+function renameDialog(addressIds: number | number[], current: string, hasAlias: boolean, onDone: () => void, cat?: PlaceCat) {
+  const ids = Array.isArray(addressIds) ? addressIds : [addressIds], addressId = ids[0];
+  const renameAll = (v: string) => Promise.all(ids.map(a => setAlias(a, v)));
+  // a merged place may hold addresses without an alias of their own (merged by geofence): their 404 is fine
+  const resetAll = () => Promise.all(ids.map(a => resetAlias(a).catch(e => { if (ids.length === 1) throw e; })));
   const dlg = document.createElement("div");
   dlg.className = "modal";
   dlg.innerHTML = `
     <div class="sheet">
       <h3>${t("alias.title")}</h3>
       <input id="alias" maxlength="200" enterkeyhint="done" autocomplete="off" value="${esc(current)}">
-      <p class="muted">${t("alias.hint")}</p>
+      <p class="muted">${t("alias.hint")}</p>${ids.length > 1 ? `<p class="muted">${t("rp.renameAll", { n: ids.length })}</p>` : ""}
       ${cat ? `<label>${t("alias.category")}<select id="cat">
           <option value="">${t("alias.catAuto")}</option>
           ${CHARGE_KINDS.map(k => `<option value="${k}"${cat.category === k ? " selected" : ""}>${t(`mix.${k}`)}</option>`).join("")}
@@ -98,7 +104,7 @@ function renameDialog(addressId: number, current: string, hasAlias: boolean, onD
   (dlg.querySelector("#ok") as HTMLElement).onclick = () => {
     const v = input.value.trim();
     if (!v) { dlg.querySelector("#dlgmsg")!.innerHTML = `<div class="error">${t("common.nameEmpty")}</div>`; return; }
-    if (!cat) { run(() => setAlias(addressId, v)); return; }
+    if (!cat) { run(() => renameAll(v)); return; }
     // with the charging type: write only what changed, so changing the type alone does not pin the shown name as an alias
     const next = ((dlg.querySelector("#cat") as HTMLSelectElement).value || null) as ChargeKind | null;
     run(async () => {
@@ -108,7 +114,7 @@ function renameDialog(addressId: number, current: string, hasAlias: boolean, onD
   };
   input.onkeydown = e => { if (e.key === "Enter") (dlg.querySelector("#ok") as HTMLElement).click(); };
   const reset = dlg.querySelector("#reset") as HTMLElement | null;
-  if (reset) reset.onclick = () => run(() => resetAlias(addressId));
+  if (reset) reset.onclick = () => run(resetAll);
 }
 
 function costBadge(c: Charge) {
@@ -227,6 +233,7 @@ async function showDrive(id: number, back: () => void = showDrives) {
         <button id="d-gpx" class="tb-btn" type="button" title="${t("export.gpx")}" aria-label="${t("export.gpx")}">${ICON.download}</button></div></div>
       <h2>${place(d.start_address, d.start_address_id, d.start_alias)} → ${place(d.end_address, d.end_address_id, d.end_alias)}</h2>
       <div class="muted">${fmtDate(d.start_date)} – ${fmtDate(d.end_date)}${canWrite() ? ` · ${t("common.tapPlace")}` : ""}</div>
+      ${d.reposition_of != null ? `<p class="muted rp-note">${reposBadge(d)} ${t("rp.detail")}</p>` : ""}
       <div class="export-msg" id="x-msg" hidden></div>
       ${lines.length ? speedColorToolsHtml(speedOn) : ""}
       <div id="map"></div>
@@ -497,6 +504,7 @@ function showSettings() {
     <label id="tpms-bar-label">${t("set.tpmsBar")}<span class="unit-field"><input id="tpmsbar" type="number" inputmode="decimal" min="1.5" max="4" step="0.1" autocomplete="off" enterkeyhint="done" aria-describedby="tpmsbar-hint" value="${tpmsWarnBar()}" ${tpmsWarnOn() ? "" : "disabled"}><span class="unit-suf" aria-hidden="true">${t("set.tpmsUnit")}</span></span></label>
     <p class="muted" id="tpmsbar-hint">${t("set.tpmsHint")}</p>
     </div>`}
+    <div id="repos-slot"></div>
     <div id="notify-slot"></div>
     <div id="pwa-slot"></div>
     ${serverSectionHTML(s.apiUrl || "")}
@@ -505,6 +513,7 @@ function showSettings() {
     ${aboutCardHTML()}
     ${supportCardHTML()}`;
   mountInstallCard();
+  void mountRepositionSettings(document.getElementById("repos-slot")!);
   mountNotifications(document.getElementById("notify-slot")!);
   mountDevices(document.getElementById("dev-slot")!, leftServer);
   bindSignOut(leftServer);

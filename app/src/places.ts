@@ -2,16 +2,21 @@
 // Frequent places (api_level ≥ 24): the places the car arrives at most often, how long it stays there and the
 // charging sessions at each, plus a page per place with its drives and charges.
 // Data: GET /api/cars/:id/places?days=&sort=&limit=, /api/drives?address_id=, /api/charges?address_id=
+// api_level 25: one place can hold several addresses (same name or geofence, `address_ids`); its lists then use
+// `address_ids=`, renaming renames every address, and re-parks fold under the drive they belong to.
 import { api, type Charge, type Drive } from "./api";
 import { ic } from "./icons";
 import { infiniteList } from "./infinite";
 import { featureText, lacks, serverReady } from "./version";
 import { canWrite } from "./auth";
+import { bindRepos, countDrives, folded, reposChip } from "./repos";
 import { t, fmtNum, fmtDur, fmtDateTime as fmtDate, monthLabel, ago } from "./i18n";
 
 export type PlaceSort = "visits" | "stay" | "charges";
 export interface PlaceStat {
-  address_id: number; name: string | null; alias: string | null; geofence: string | null; city: string | null;
+  address_id: number;
+  /** api_level 25: every address of the place (absent on older servers) */
+  address_ids?: number[]; name: string | null; alias: string | null; geofence: string | null; city: string | null;
   lat: number | null; lng: number | null; arrivals: number; stay_min: number; avg_stay_min: number | null;
   charges: number; energy_kwh: number; first_visit: string | null; last_visit: string | null;
 }
@@ -20,8 +25,8 @@ export interface PlacesNav {
   place: (addressId: number) => void;
   drive: (id: number) => void;
   charge: (id: number) => void;
-  /** rename dialog of main.ts; `done` repaints the page */
-  rename: (addressId: number, name: string, hasAlias: boolean, done: () => void) => void;
+  /** rename dialog of main.ts; `done` repaints the page. Several ids: a merged place, renamed as a whole. */
+  rename: (addressIds: number[], name: string, hasAlias: boolean, done: () => void) => void;
 }
 
 const esc = (s: unknown) => String(s ?? "—").replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -172,7 +177,12 @@ export async function showPlace(view: HTMLElement, carId: number, addressId: num
     <div class="seg-tabs" id="pl-tabs"><button data-tab="drives">${t("pl.drives")}</button><button data-tab="charges">${t("pl.charges")}</button></div>
     <div class="list-toolbar" style="display:none"><div></div><div class="tb-right" id="pl-tb"></div></div>
     <div id="pl-list"></div>`;
-  head.querySelector<HTMLElement>(".place")?.addEventListener("click", () => nav.rename(place.address_id, place.name ?? "", !!place.alias, again));
+  const ids = place.address_ids?.length ? place.address_ids : [place.address_id];
+  const idSet = new Set(ids);
+  head.querySelector<HTMLElement>(".place")?.addEventListener("click", () => nav.rename(ids, place.name ?? "", !!place.alias, again));
+  // a merged place: its lists cover every address (address_ids=); one address keeps the api_level 24 query
+  const filter = ids.length > 1 ? `address_ids=${ids.join(",")}` : `address_id=${addressId}`;
+  const byId = new Map<number, Drive>();
   const listEl = head.querySelector<HTMLElement>("#pl-list")!, tb = head.querySelector<HTMLElement>("#pl-tb")!;
   let leave = () => {};
   const monthHead = (m: string, n: number) => `<b>${monthLabel(m)}</b><span>${t("pl.monthCount", { n })}</span>`;
@@ -182,20 +192,22 @@ export async function showPlace(view: HTMLElement, carId: number, addressId: num
     leave();
     if (tab === "drives") {
       const l = infiniteList<Drive>({
-        container: listEl, toolbar: tb, key: `place-drives:${carId}:${addressId}`, path: `/api/drives?x=1&car_id=${carId}&address_id=${addressId}`,
+        container: listEl, toolbar: tb, key: `place-drives:${carId}:${addressId}`, path: `/api/drives?x=1&car_id=${carId}&${filter}`,
         paging: true, carId, monthsSupported: false, allowJump: false, restore: keep, dateOf: d => d.start_date, empty: t("pl.noDrives"),
-        header: (m, _tot, loaded) => monthHead(m, loaded.length),
-        card: d => `<div class="card" data-drive="${d.id}">
-          <div class="row"><b>${esc(d.start_address)} → ${esc(d.end_address)}</b>${d.end_address_id === addressId ? `<span class="pl-dir">${t("pl.arrive")}</span>` : `<span class="pl-dir out">${t("pl.leave")}</span>`}</div>
+        header: (m, _tot, loaded) => monthHead(m, countDrives(loaded)),
+        card: d => { byId.set(d.id, d); return folded(d, true) ? "" : `<div class="card" data-drive="${d.id}">
+          <div class="row"><b>${esc(d.start_address)} → ${esc(d.end_address)}</b>${d.end_address_id != null && idSet.has(d.end_address_id) ? `<span class="pl-dir">${t("pl.arrive")}</span>` : `<span class="pl-dir out">${t("pl.leave")}</span>`}</div>
           <div class="row muted">${fmtDate(d.start_date)} · ${fmtDur(d.duration_min)}</div>
           <div class="stats"><span>${ic("ruler")} ${fmtNum(d.distance_km, 1)} km</span><span>${ic("battery")} ${d.start_battery_level ?? "—"}% → ${d.end_battery_level ?? "—"}%</span></div>
-        </div>`,
-        bind: root => root.querySelectorAll<HTMLElement>("[data-drive]").forEach(el => el.onclick = () => { l.leave(); nav.drive(Number(el.dataset.drive)); }),
+          ${reposChip(d, true)}
+        </div>`; },
+        bind: root => { bindRepos(root, byId, id => { l.leave(); nav.drive(id); });
+          root.querySelectorAll<HTMLElement>("[data-drive]").forEach(el => el.onclick = () => { l.leave(); nav.drive(Number(el.dataset.drive)); }); },
       });
       leave = () => l.leave();
     } else {
       const l = infiniteList<Charge>({
-        container: listEl, toolbar: tb, key: `place-charges:${carId}:${addressId}`, path: `/api/charges?x=1&car_id=${carId}&address_id=${addressId}`,
+        container: listEl, toolbar: tb, key: `place-charges:${carId}:${addressId}`, path: `/api/charges?x=1&car_id=${carId}&${filter}`,
         paging: true, carId, monthsSupported: false, allowJump: false, restore: keep, dateOf: c => c.start_date, empty: t("pl.noCharges"),
         header: (m, _tot, loaded) => monthHead(m, loaded.length),
         card: c => `<div class="card" data-charge="${c.id}">

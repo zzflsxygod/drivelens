@@ -53,6 +53,10 @@ export interface Drive {
   end_battery_level: number | null; energy_kwh: number | null; efficiency_wh_km: number | null; outside_temp_avg: number | null;
   start_lat?: number | null; start_lng?: number | null; end_lat?: number | null; end_lng?: number | null;
   journey_id?: number | null; journey_name?: string | null;
+  /** api_level 25: a repositioning (re-park at the same place), folded into this drive */
+  reposition_of?: number | null;
+  /** api_level 25: repositionings folded into this drive, oldest first */
+  repositions?: number[] | null;
 }
 export interface PathPoint { date: string; lat: number; lng: number; speed: number | null; elevation: number | null; battery_level: number | null }
 

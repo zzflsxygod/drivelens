@@ -59,6 +59,9 @@ export function generate(nowMs: number = Date.now()): DB {
     const [name, ...city] = p.address.split(", ");
     return { id: 9001 + i, key, name, city: city.join(", "), lat: p.lat, lng: p.lng };
   });
+  // a second, fictional address inside the home geofence: the target of the demo re-parks (api_level 25)
+  addresses.push({ id: 9001 + addresses.length, key: "HP", name: "東京タワー 来客用駐車場（デモ）", city: addresses.find(a => a.key === "H")!.city,
+    lat: PL.H.lat + 0.0011, lng: PL.H.lng + 0.0009 });
   const addrOf = (k: string) => addresses.find(a => a.key === k)!;
   const geofences = [{ id: 901, name: PL.H.geofence! }];
   const drives: DDrive[] = [], charges: DCharge[] = [];
@@ -118,6 +121,22 @@ export function generate(nowMs: number = Date.now()): DB {
       srr: r1(startLevel / 100 * r100(start)), err: r1(endLevel / 100 * r100(end)), temp: r1(tempBase - ele0 * 0.0065), pos, route: key, precip: rainy(abs) ? r1(0.4 + rnd() * 3) : 0 });
     level = endLevel; odo += dist * DIST_SCALE; place = b; lastT = end;
     return end;
+  }
+
+  /** Re-park at home (api_level 25): a few minutes after arriving, ~0.2 km within the home geofence, back to "H". */
+  function repark(abs: number, seq: number, rnd: () => number) {
+    if (place !== "H") return;
+    const h = addrOf("H"), hp = addrOf("HP");
+    const start = lastT + (3 + rnd() * 4) * 60e3, end = start + 2 * 60e3, id = (abs % 100000) * 10 + seq;
+    const km = Math.round(hav([h.lat, h.lng], [hp.lat, hp.lng]) * 1.4 * 100) / 100;
+    const kwh = km * 0.16, startLevel = level, endLevel = level - kwh / cap(end) * 100;
+    const pos: Pos[] = [0, 1, 2, 3].map(i => { const f = i / 3, lv = startLevel - (startLevel - endLevel) * f;
+      return { date: start + f * (end - start), lat: Math.round((h.lat + (hp.lat - h.lat) * f) * 1e6) / 1e6, lng: Math.round((h.lng + (hp.lng - h.lng) * f) * 1e6) / 1e6,
+        speed: i === 0 || i === 3 ? 0 : 12, elevation: 20, battery_level: Math.max(1, Math.round(lv)), power: i === 0 || i === 3 ? 0 : 6,
+        odometer: Math.round((odo + km * f) * 100) / 100, ideal: r1(lv / 100 * r100(start) * 1.02), rated: r1(lv / 100 * r100(start)), drive_id: id }; });
+    drives.push({ id, start, end, sa: h.id, ea: hp.id, sg: 901, eg: 901, distance: km, duration_min: 2, speed_max: 14,
+      srr: r1(startLevel / 100 * r100(start)), err: r1(endLevel / 100 * r100(end)), temp: r1(climate(start)), pos, route: "H>HP", precip: 0 });
+    level = endLevel; odo += km; lastT = end;
   }
 
   function charge(abs: number, at: number, seq: number, target: number, kind: "home" | "sc" | "dc" | "ac", rnd: () => number): number {
@@ -183,6 +202,8 @@ export function generate(nowMs: number = Date.now()): DB {
         go("H>O", 7.9 + rnd() * 0.7);
         if (rnd() < 0.16) { go("O>SH", 18.4 + rnd() * 0.8); go("SH>H", 21 + rnd() * 1.2); }
         else go("O>H", 18.2 + rnd() * 1.6);
+        // every few weekdays (and the last two days) the car is re-parked at home a few minutes after arriving
+        if (abs % 4 === 0 || abs >= todayAbs - 2) repark(abs, seq++, rnd);
       } else if (rnd() < 0.4) { go("H>KJ", 10 + rnd() * 3); go("KJ>H", lastT / 3600e3 - abs * 24 + 9 + 1.5 + rnd()); }
     } else {
       const outings = [["H>FT", "FT>H", 2.2], ["H>KJ", "KJ>H", 1.8], ["H>MM", "MM>H", 3.5], ["H>SH", "SH>H", 2.6], ["H>OD", "OD>H", 3]] as const;

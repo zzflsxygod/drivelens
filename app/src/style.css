@@ -1035,3 +1035,17 @@ button.badge-link { border: 0; font: inherit; font-size: 12px; font-weight: 700;
 .pl-dir { flex: none; font-size: 11.5px; font-weight: 600; padding: 1px 8px; border-radius: var(--r-pill); color: var(--accent); border: 1px solid var(--line-2); }
 .pl-dir.out { color: var(--muted); }
 #pl-tabs { margin-top: 4px; }
+.rp-badge { margin-left: 6px; }
+/* re-parks folded under a drive (api_level 25) */
+.rp-chip { display: inline-flex; align-items: center; gap: 4px; margin-top: 8px; padding: 2px 10px 2px 6px; border: 1px solid var(--line-2); border-radius: var(--r-pill);
+  background: transparent; color: var(--muted); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+.rp-chip svg { width: 13px; height: 13px; }
+.rp-chip.on { color: var(--accent); border-color: var(--accent); }
+.rp-chip .rp-chev { font-size: 11px; transition: transform .15s; }
+.rp-chip.on .rp-chev { transform: rotate(180deg); }
+.rp-kids { margin-top: 6px; border-top: 1px solid var(--line); }
+.rp-kid { display: flex; justify-content: space-between; gap: 8px; padding: 8px 2px; border-bottom: 1px solid var(--line); font-size: 13px; cursor: pointer;
+  font-variant-numeric: tabular-nums; }
+.rp-kid:last-child { border-bottom: 0; }
+.rp-kid svg { width: 13px; height: 13px; vertical-align: -2px; }
+.rp-note .pl-dir { margin: 0 4px 0 0; }
