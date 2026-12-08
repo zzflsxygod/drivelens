@@ -58,10 +58,13 @@ export const fmtDateTime = (iso: string | null | undefined) => iso ? dtf({ month
 export const fmtTime = (v: string | number) => dtf({ hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(v));
 /** Full date (year/month/day). */
 export const fmtDay = (d: Date) => dtf({ year: "numeric", month: "numeric", day: "numeric" }).format(d);
-/** Short month/day, e.g. 10/19 (zh/ja) or Oct 19 (en). */
-export const fmtMonthDay = (iso: string) => lang === "en"
-  ? dtf({ month: "short", day: "numeric" }).format(new Date(iso))
-  : `${Number(iso.slice(5, 7))}/${Number(iso.slice(8, 10))}`;
+/** Short month/day, e.g. 10/19 (zh/ja) or Oct 19 (en). A date-only "YYYY-MM-DD" is taken as given;
+ *  a timestamp shows its calendar day in the device time zone, in every language. */
+export const fmtMonthDay = (iso: string) => {
+  const d = /^\d{4}-\d{2}-\d{2}$/.test(iso) ? new Date(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)) - 1, Number(iso.slice(8, 10))) : new Date(iso);
+  if (isNaN(d.getTime())) return "—";
+  return lang === "en" ? dtf({ month: "short", day: "numeric" }).format(d) : `${d.getMonth() + 1}/${d.getDate()}`;
+};
 /** "2026-10" → 2026年10月 / Oct 2026. */
 export const monthLabel = (m: string) => lang === "en"
   ? new Intl.DateTimeFormat("en-US", { year: "numeric", month: "short", timeZone: "UTC" }).format(new Date(`${m.slice(0, 7)}-01T00:00:00Z`))
