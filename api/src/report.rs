@@ -71,7 +71,9 @@ pub struct Report {
 
 #[derive(FromRow)]
 pub(crate) struct DriveRow { pub(crate) id: i64, start_date: Option<String>, pub(crate) day: Option<String>, start_address: Option<String>, end_address: Option<String>,
-    pub(crate) distance_km: Option<f64>, duration_min: Option<i32>, speed_max: Option<i32>, energy_kwh: Option<f64>, cur: bool }
+    pub(crate) distance_km: Option<f64>, duration_min: Option<i32>, speed_max: Option<i32>, energy_kwh: Option<f64>, cur: bool,
+    /// a repositioning (api_level 25): not counted as a drive; distance / energy / time still count
+    pub(crate) repos: bool }
 
 #[derive(FromRow)]
 pub(crate) struct ChargeRow { id: i64, start_date: Option<String>, pub(crate) day: Option<String>, address: Option<String>, pub(crate) energy_kwh: Option<f64>,
@@ -126,7 +128,7 @@ pub async fn car_report(State(s): State<AppState>, Path(id): Path<i64>, Query(p)
     } else { ("cp.cost", LOC_CURRENCY.to_string(), "") };
 
     let al = alias_table(&s).await?;
-    let drives_sql = drives_sql(al);
+    let drives_sql = drives_sql(al, &crate::repos::rp(&s, al).await?);
     let charges_sql = charges_sql(cc_amount, &cc_cur, cc_join, al, category_table(&s).await?);
     let (drives, charges, first) = tokio::try_join!(
         sqlx::query_as::<_, DriveRow>(&drives_sql).bind(id).bind(&b.p0).bind(&b.m0).bind(&b.m1).bind(&tz).fetch_all(&s.db),
@@ -142,7 +144,7 @@ pub async fn car_report(State(s): State<AppState>, Path(id): Path<i64>, Query(p)
         let o = if d.cur { &mut ov } else { &mut prev };
         o.distance_km += d.distance_km.unwrap_or(0.0);
         o.drive_duration_min += d.duration_min.unwrap_or(0) as i64;
-        o.drive_count += 1;
+        if !d.repos { o.drive_count += 1; }
         o.energy_used_kwh += d.energy_kwh.unwrap_or(0.0).max(0.0);
         if d.cur { if let Some(e) = d.day.as_ref().and_then(|k| days.get_mut(k)) { e.0 += d.distance_km.unwrap_or(0.0); } }
     }
@@ -192,16 +194,17 @@ pub async fn car_report(State(s): State<AppState>, Path(id): Path<i64>, Query(p)
         days_elapsed: b.days_elapsed, overview: ov, previous: prev, split, daily, records }).into_response())
 }
 
-/// `al`: alias relation from `alias_table` (also for `charges_sql`).
-pub(crate) fn drives_sql(al: &str) -> String { format!(
+/// `al`: alias relation from `alias_table` (also for `charges_sql`); `rp`: repositioning relation from `repos::rp`.
+pub(crate) fn drives_sql(al: &str, rp: &str) -> String { format!(
         r#"SELECT d.id::int8 AS id, to_char(d.start_date, '{TS}') AS start_date,
              to_char((d.start_date AT TIME ZONE 'UTC') AT TIME ZONE $5, 'YYYY-MM-DD') AS day,
              COALESCE(sal.name, gs.name, CONCAT_WS(', ', COALESCE(sa.name, NULLIF(CONCAT_WS(' ', sa.road, sa.house_number), '')), sa.city)) AS start_address,
              COALESCE(eal.name, ge.name, CONCAT_WS(', ', COALESCE(ea.name, NULLIF(CONCAT_WS(' ', ea.road, ea.house_number), '')), ea.city)) AS end_address,
              d.distance::float8 AS distance_km, d.duration_min::int4 AS duration_min, d.speed_max::int4 AS speed_max,
              ((d.start_rated_range_km - d.end_rated_range_km) * c.efficiency)::float8 AS energy_kwh,
-             d.start_date >= $3::timestamp AS cur
+             d.start_date >= $3::timestamp AS cur, COALESCE(rp.repos, false) AS repos
            FROM drives d JOIN cars c ON c.id = d.car_id
+           LEFT JOIN {rp} rp ON rp.id = d.id
            LEFT JOIN addresses sa ON sa.id = d.start_address_id
            LEFT JOIN addresses ea ON ea.id = d.end_address_id
            LEFT JOIN {al} sal ON sal.address_id = d.start_address_id
@@ -303,7 +306,7 @@ pub async fn car_trends(State(s): State<AppState>, Path(id): Path<i64>, Query(p)
         ("COALESCE(cc.amount, cp.cost)", format!("COALESCE(cc.currency::text, {LOC_CURRENCY})"), "LEFT JOIN drivelens.charge_costs cc ON cc.charging_process_id = cp.id")
     } else { ("cp.cost", LOC_CURRENCY.to_string(), "") };
     let al = alias_table(&s).await?;
-    let (dsql, csql) = (drives_sql(al), charges_sql(cc_amount, &cc_cur, cc_join, al, category_table(&s).await?));
+    let (dsql, csql) = (drives_sql(al, &crate::repos::rp(&s, al).await?), charges_sql(cc_amount, &cc_cur, cc_join, al, category_table(&s).await?));
     let (drives, charges) = tokio::try_join!(
         sqlx::query_as::<_, DriveRow>(&dsql).bind(id).bind(&t0).bind(&t0).bind(&t1).bind(&tz).fetch_all(&s.db),
         sqlx::query_as::<_, ChargeRow>(&csql).bind(id).bind(&t0).bind(&t0).bind(&t1).bind(&tz).fetch_all(&s.db),
@@ -311,7 +314,7 @@ pub async fn car_trends(State(s): State<AppState>, Path(id): Path<i64>, Query(p)
     let mut by: BTreeMap<String, TrendMonth> = months.iter().map(|m| (m.clone(), TrendMonth { month: m.clone(), ..Default::default() })).collect();
     for d in &drives {
         let Some(m) = d.day.as_ref().and_then(|x| by.get_mut(&x[..7])) else { continue };
-        m.distance_km += d.distance_km.unwrap_or(0.0); m.energy_used_kwh += d.energy_kwh.unwrap_or(0.0).max(0.0); m.drive_count += 1;
+        m.distance_km += d.distance_km.unwrap_or(0.0); m.energy_used_kwh += d.energy_kwh.unwrap_or(0.0).max(0.0); if !d.repos { m.drive_count += 1; }
     }
     for c in &charges {
         let Some(m) = c.day.as_ref().and_then(|x| by.get_mut(&x[..7])) else { continue };
@@ -508,7 +511,7 @@ pub async fn charging_costs(State(s): State<AppState>, Path(id): Path<i64>, Quer
         ("COALESCE(cc.amount, cp.cost)", format!("COALESCE(cc.currency::text, {LOC_CURRENCY})"), "LEFT JOIN drivelens.charge_costs cc ON cc.charging_process_id = cp.id")
     } else { ("cp.cost", LOC_CURRENCY.to_string(), "") };
     let al = alias_table(&s).await?;
-    let (dsql, csql) = (report::drives_sql(al), report::charges_sql(cc_amount, &cc_cur, cc_join, al, category_table(&s).await?));
+    let (dsql, csql) = (report::drives_sql(al, &crate::repos::rp_sql(crate::repos::Cfg { minutes: 0, km: 1.0 }, al)), report::charges_sql(cc_amount, &cc_cur, cc_join, al, category_table(&s).await?));
     // drives_sql / charges_sql bind: $1 car, $2 from (prev for report), $3 cur0, $4 to, $5 tz
     // For a single window we set prev = cur0 = t0 so every row is "current".
     let (drives, charges) = tokio::try_join!(
@@ -558,6 +561,8 @@ pub struct YrDrive {
     pub duration_min: i32,
     pub energy_used_kwh: f64,
     pub end_place: String,
+    /// repositioning (api_level 25): not a drive in counts or place visits
+    pub repos: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -661,18 +666,18 @@ pub fn build_year_review(
     for d in drives {
         let Some(m) = by.get_mut(&d.month) else { continue };
         m.distance_km += d.distance_km;
-        m.drive_count += 1;
+        if !d.repos { m.drive_count += 1; }
         m.drive_duration_min += i64::from(d.duration_min);
         m.energy_used_kwh += d.energy_used_kwh.max(0.0);
         totals.distance_km += d.distance_km;
-        totals.drive_count += 1;
+        if !d.repos { totals.drive_count += 1; }
         totals.drive_duration_min += i64::from(d.duration_min);
         totals.energy_used_kwh += d.energy_used_kwh.max(0.0);
         if d.distance_km > longest.map(|x| x.distance_km).unwrap_or(0.0) {
             longest = Some(d);
         }
         let place = d.end_place.trim();
-        if !place.is_empty() && place != "—" {
+        if !d.repos && !place.is_empty() && place != "—" {
             *places.entry(place.to_string()).or_default() += 1;
         }
     }
@@ -829,7 +834,7 @@ pub async fn year_review(State(s): State<AppState>, Path(id): Path<i64>, Query(p
         ("COALESCE(cc.amount, cp.cost)", format!("COALESCE(cc.currency::text, {LOC_CURRENCY})"), "LEFT JOIN drivelens.charge_costs cc ON cc.charging_process_id = cp.id")
     } else { ("cp.cost", LOC_CURRENCY.to_string(), "") };
     let al = alias_table(&s).await?;
-    let (dsql, csql) = (drives_sql(al), charges_sql(cc_amount, &cc_cur, cc_join, al, category_table(&s).await?));
+    let (dsql, csql) = (drives_sql(al, &crate::repos::rp(&s, al).await?), charges_sql(cc_amount, &cc_cur, cc_join, al, category_table(&s).await?));
     // drives_sql binds: car, p0(=t0 for "previous" unused), m0, m1, tz — use t0 for both p0 and m0 so only year rows have cur=true; we ignore cur.
     let (drive_rows, charge_rows) = tokio::try_join!(
         sqlx::query_as::<_, DriveRow>(&dsql).bind(id).bind(&t0).bind(&t0).bind(&t1).bind(&tz).fetch_all(&s.db),
@@ -849,6 +854,7 @@ pub async fn year_review(State(s): State<AppState>, Path(id): Path<i64>, Query(p
             duration_min: d.duration_min.unwrap_or(0),
             energy_used_kwh: d.energy_kwh.unwrap_or(0.0).max(0.0),
             end_place: place(&d.end_address),
+            repos: d.repos,
         })
     }).collect();
 
@@ -935,7 +941,7 @@ pub async fn year_review(State(s): State<AppState>, Path(id): Path<i64>, Query(p
             let mut t = YearTotals::default();
             for d in &pd {
                 t.distance_km += d.distance_km.unwrap_or(0.0);
-                t.drive_count += 1;
+                if !d.repos { t.drive_count += 1; }
                 t.drive_duration_min += i64::from(d.duration_min.unwrap_or(0));
                 t.energy_used_kwh += d.energy_kwh.unwrap_or(0.0).max(0.0);
             }
@@ -996,6 +1002,7 @@ mod year_review_tests {
             start_address: Some("Home".into()), end_address: Some(place.into()),
             distance_km: km, duration_min: 60, energy_used_kwh: km * 0.15,
             end_place: place.into(),
+            repos: false,
         }
     }
     fn charge(month: &str, kind: &str, kwh: f64, cost: Option<f64>, place: &str) -> YrCharge {

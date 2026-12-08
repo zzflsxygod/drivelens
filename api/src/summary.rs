@@ -276,7 +276,7 @@ async fn load_tpms(s: &AppState, id: i64) -> Result<Option<Tpms>, ApiError> {
 }
 
 async fn load_activity(s: &AppState, id: i64) -> Result<LastActivity, ApiError> {
-    let one = |car_id| ListParams { car_id: Some(car_id), limit: Some(1), offset: None, id: None, before: None, paged: None, address_id: None, q: None };
+    let one = |car_id| ListParams { car_id: Some(car_id), limit: Some(1), offset: None, id: None, before: None, paged: None, address_id: None, address_ids: None, q: None };
     let (Json(mut drives), Json(mut charges)) = tokio::try_join!(
         list_drives(State(s.clone()), Query(one(id))),
         super::list_charges(State(s.clone()), Query(one(id))),
@@ -297,24 +297,28 @@ async fn load_activity(s: &AppState, id: i64) -> Result<LastActivity, ApiError> 
 /// Returns Ok(None) for an invalid timezone.
 async fn load_stats(s: &AppState, id: i64, tz: &str, cur: &str) -> Result<Option<StatsResp>, ApiError> {
     let db = &s.db;
-    let mut stats = sqlx::query_as::<_, Stats>(
+    // drive counts leave out repositionings (api_level 25); distance and energy include them
+    let rp = crate::repos::rp(s, super::alias_table(s).await?).await?;
+    let mut stats = sqlx::query_as::<_, Stats>(&format!(
         "SELECT (SELECT SUM(distance)::float8 FROM drives WHERE car_id = $1) AS total_distance_km,
-                (SELECT COUNT(*) FROM drives WHERE car_id = $1 AND end_date IS NOT NULL) AS drive_count,
+                (SELECT COUNT(*) FROM drives d LEFT JOIN {rp} rp ON rp.id = d.id
+                  WHERE d.car_id = $1 AND d.end_date IS NOT NULL AND NOT COALESCE(rp.repos, false)) AS drive_count,
                 (SELECT COUNT(*) FROM charging_processes WHERE car_id = $1 AND end_date IS NOT NULL) AS charge_count,
                 (SELECT SUM(charge_energy_added)::float8 FROM charging_processes WHERE car_id = $1) AS total_energy_added_kwh,
-                (SELECT SUM(cost)::float8 FROM charging_processes WHERE car_id = $1) AS total_cost",
+                (SELECT SUM(cost)::float8 FROM charging_processes WHERE car_id = $1) AS total_cost"),
     ).bind(id).fetch_one(db).await?;
     // TeslaMate stores naive UTC timestamps; month boundaries in the user's timezone
-    let month = sqlx::query_as::<_, MonthStats>(
+    let month = sqlx::query_as::<_, MonthStats>(&format!(
         "WITH b AS (SELECT (date_trunc('month', now() AT TIME ZONE $2) AT TIME ZONE $2) AT TIME ZONE 'UTC' AS m0)
          SELECT to_char(date_trunc('month', now() AT TIME ZONE $2), 'YYYY-MM') AS month,
            (SELECT SUM(d.distance)::float8 FROM drives d, b WHERE d.car_id = $1 AND d.start_date >= b.m0) AS distance_km,
-           (SELECT COUNT(*) FROM drives d, b WHERE d.car_id = $1 AND d.start_date >= b.m0 AND d.end_date IS NOT NULL) AS drive_count,
+           (SELECT COUNT(*) FROM b, drives d LEFT JOIN {rp} rp ON rp.id = d.id
+              WHERE d.car_id = $1 AND d.start_date >= b.m0 AND d.end_date IS NOT NULL AND NOT COALESCE(rp.repos, false)) AS drive_count,
            (SELECT SUM((d.start_rated_range_km - d.end_rated_range_km) * c.efficiency)::float8
               FROM drives d JOIN cars c ON c.id = d.car_id, b WHERE d.car_id = $1 AND d.start_date >= b.m0) AS drive_energy_kwh,
            (SELECT COUNT(*) FROM charging_processes cp, b WHERE cp.car_id = $1 AND cp.start_date >= b.m0 AND cp.end_date IS NOT NULL) AS charge_count,
            (SELECT SUM(cp.charge_energy_added)::float8 FROM charging_processes cp, b WHERE cp.car_id = $1 AND cp.start_date >= b.m0) AS charge_energy_added_kwh,
-           (SELECT SUM(cp.cost)::float8 FROM charging_processes cp, b WHERE cp.car_id = $1 AND cp.start_date >= b.m0) AS charge_cost",
+           (SELECT SUM(cp.cost)::float8 FROM charging_processes cp, b WHERE cp.car_id = $1 AND cp.start_date >= b.m0) AS charge_cost"),
     ).bind(id).bind(tz).fetch_one(db).await;
     let mut this_month = match month {
         Ok(m) => m,

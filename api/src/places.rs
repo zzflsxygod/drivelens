@@ -2,6 +2,9 @@
 //! api_level 24: frequent places. The TeslaMate addresses a car arrives at most often (drive ends), with the time
 //! it stayed there (until its next drive started) and the charging sessions at each place, like the Locations
 //! panels of TeslaMate's Grafana. Read-only; names follow the alias → geofence → address rule (REC-003).
+//! api_level 25: one place = one place key (`repos::place_key`: same alias, else same geofence, else the address), so
+//! addresses renamed to the same name are one row (`address_ids` lists them), and repositionings are not arrivals:
+//! the stay of the arrival before them runs on until the next drive that is not a repositioning.
 use super::*;
 
 #[derive(Deserialize)]
@@ -12,13 +15,16 @@ pub struct PlacesParams {
     sort: Option<String>,
     /// Default 50, clamped to 1..=200.
     limit: Option<i64>,
-    /// One address only (the place page).
+    /// The place that contains this address (the place page).
     address_id: Option<i64>,
 }
 
 #[derive(Serialize, FromRow)]
 pub struct PlaceRow {
+    /// The address of the latest arrival (or session); with `address_ids` for every address of the place
     address_id: i64,
+    /// api_level 25: every TeslaMate address merged into this place (same alias or geofence), ascending
+    address_ids: Vec<i64>,
     /// Display name: alias → geofence of the latest visit → address name / road + number, city (null when unknown)
     name: Option<String>,
     /// The user's alias (raw), null when none
@@ -69,40 +75,51 @@ pub async fn places(State(s): State<AppState>, Path(id): Path<i64>, Query(p): Qu
     };
     let limit = p.limit.unwrap_or(50).clamp(1, 200);
     let al = alias_table(&s).await?;
-    // `dr` runs over every drive of the car (also an open one), so LEAD finds the drive after each arrival even when
-    // that drive is outside the `days` window or still running. Stays are counted only when the next drive started later.
+    let rp = crate::repos::rp(&s, al).await?;
+    let (dkey, ckey) = (crate::repos::place_key("dal", "d.end_geofence_id", "d.end_address_id"),
+                        crate::repos::place_key("cal", "cp.geofence_id", "cp.address_id"));
+    // `dr` runs over every drive of the car (also an open one) except repositionings, so LEAD finds the next real
+    // departure after each arrival even when that drive is outside the `days` window or still running. Stays are
+    // counted only when the next drive started later. Rows are grouped by place key (`pk`); the `address_id` filter
+    // picks the place(s) that contain that address, after grouping.
     let sql = format!(
         r#"WITH dr AS (
-             SELECT d.end_address_id AS aid, d.end_date, d.end_geofence_id AS gid, d.end_position_id AS pid,
-                    LEAD(d.start_date) OVER (ORDER BY d.start_date, d.id) AS next_start
-             FROM drives d WHERE d.car_id = $1),
+             SELECT d.end_address_id AS aid, d.end_date, d.end_geofence_id AS gid, d.end_position_id AS pid, {dkey} AS pk,
+                    COALESCE(rp.repos, false) AS repos,
+                    LEAD(d.start_date) OVER (PARTITION BY COALESCE(rp.repos, false) ORDER BY d.start_date, d.id) AS next_start
+             FROM drives d LEFT JOIN {rp} rp ON rp.id = d.id LEFT JOIN {al} dal ON dal.address_id = d.end_address_id
+             WHERE d.car_id = $1),
            since AS (SELECT CASE WHEN $2::int4 IS NULL THEN NULL ELSE (now() AT TIME ZONE 'UTC') - make_interval(days => $2::int4) END AS t),
            v AS (
-             SELECT aid, count(*)::int8 AS arrivals,
-                    (COALESCE(sum(extract(epoch FROM next_start - end_date)) FILTER (WHERE next_start > end_date), 0) / 60)::int8 AS stay_min,
-                    count(*) FILTER (WHERE next_start > end_date)::int8 AS stays,
-                    min(end_date) AS first_t, max(end_date) AS last_t,
-                    (array_agg(gid ORDER BY end_date DESC))[1] AS gid, (array_agg(pid ORDER BY end_date DESC))[1] AS pid
+             SELECT pk, (array_agg(aid ORDER BY end_date DESC) FILTER (WHERE NOT repos))[1] AS aid, array_agg(DISTINCT aid::int8) AS aids,
+                    count(*) FILTER (WHERE NOT repos)::int8 AS arrivals,
+                    (COALESCE(sum(extract(epoch FROM next_start - end_date)) FILTER (WHERE NOT repos AND next_start > end_date), 0) / 60)::int8 AS stay_min,
+                    count(*) FILTER (WHERE NOT repos AND next_start > end_date)::int8 AS stays,
+                    min(end_date) FILTER (WHERE NOT repos) AS first_t, max(end_date) FILTER (WHERE NOT repos) AS last_t,
+                    (array_agg(gid ORDER BY end_date DESC) FILTER (WHERE NOT repos))[1] AS gid,
+                    (array_agg(pid ORDER BY end_date DESC) FILTER (WHERE NOT repos))[1] AS pid
              FROM dr, since
              WHERE aid IS NOT NULL AND end_date IS NOT NULL AND (since.t IS NULL OR end_date >= since.t)
-               AND ($3::int4 IS NULL OR aid = $3)
-             GROUP BY aid),
+             GROUP BY pk HAVING count(*) FILTER (WHERE NOT repos) > 0),
            c AS (
-             SELECT cp.address_id AS aid, count(*)::int8 AS charges, COALESCE(sum(cp.charge_energy_added), 0)::float8 AS energy_kwh,
+             SELECT {ckey} AS pk, (array_agg(cp.address_id ORDER BY cp.start_date DESC))[1] AS aid,
+                    array_agg(DISTINCT cp.address_id::int8) AS aids, count(*)::int8 AS charges, COALESCE(sum(cp.charge_energy_added), 0)::float8 AS energy_kwh,
                     min(cp.start_date) AS first_t, max(cp.start_date) AS last_t,
                     (array_agg(cp.geofence_id ORDER BY cp.start_date DESC))[1] AS gid, (array_agg(cp.position_id ORDER BY cp.start_date DESC))[1] AS pid
-             FROM charging_processes cp, since
+             FROM charging_processes cp CROSS JOIN since LEFT JOIN {al} cal ON cal.address_id = cp.address_id
              WHERE cp.car_id = $1 AND cp.end_date IS NOT NULL AND cp.address_id IS NOT NULL AND (since.t IS NULL OR cp.start_date >= since.t)
-               AND ($3::int4 IS NULL OR cp.address_id = $3)
-             GROUP BY cp.address_id),
+             GROUP BY 1),
            p AS (
-             SELECT COALESCE(v.aid, c.aid) AS aid, COALESCE(v.arrivals, 0) AS arrivals, COALESCE(v.stay_min, 0) AS stay_min,
+             SELECT COALESCE(v.aid, c.aid) AS aid,
+                    ARRAY(SELECT DISTINCT x FROM unnest(COALESCE(v.aids, '{{}}') || COALESCE(c.aids, '{{}}')) x ORDER BY x) AS aids,
+                    COALESCE(v.arrivals, 0) AS arrivals, COALESCE(v.stay_min, 0) AS stay_min,
                     CASE WHEN v.stays > 0 THEN (v.stay_min / v.stays)::int8 END AS avg_stay_min,
                     COALESCE(c.charges, 0) AS charges, round(COALESCE(c.energy_kwh, 0)::numeric, 1)::float8 AS energy_kwh,
                     LEAST(v.first_t, c.first_t) AS first_t, GREATEST(v.last_t, c.last_t) AS last_t,
                     COALESCE(v.gid, c.gid) AS gid, COALESCE(v.pid, c.pid) AS pid
-             FROM v FULL JOIN c ON c.aid = v.aid)
-         SELECT p.aid::int8 AS address_id,
+             FROM v FULL JOIN c ON c.pk = v.pk
+             WHERE $3::int4 IS NULL OR $3::int8 = ANY(COALESCE(v.aids, '{{}}') || COALESCE(c.aids, '{{}}')))
+         SELECT p.aid::int8 AS address_id, p.aids AS address_ids,
                 COALESCE(al.name, g.name, NULLIF(CONCAT_WS(', ', COALESCE(a.name, NULLIF(CONCAT_WS(' ', a.road, a.house_number), '')), a.city), '')) AS name,
                 al.name AS alias, g.name AS geofence, a.city,
                 pos.latitude::float8 AS lat, pos.longitude::float8 AS lng,
