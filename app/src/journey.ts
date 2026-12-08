@@ -13,6 +13,7 @@ import { focusField } from "./sheets";
 import { lacks } from "./version";
 import { canExportCsv, drivesCsv, journeyGpx, runExport } from "./export";
 import { showJourneyCard, type JPath } from "./jcard";
+import { bindRepos, countDrives, folded, reposBadge, reposChip } from "./repos";
 
 export interface Ctx {
   view: HTMLElement;
@@ -156,12 +157,16 @@ export async function showDriveList(ctx: Ctx, mode?: boolean, preselect: number[
     <div id="dlist"></div><div id="abar"></div>`;
   bindSeg(ctx);
   const byId = new Map<number, Drive>();
+  /** fold repositionings under their drive (api_level 25), except while searching or selecting */
+  const fold = () => !selectMode && !placeQ;
   const cardHTML = (d: Drive) => { byId.set(d.id, d); const dis = selectMode && !!d.journey_id;
+    if (folded(d, fold())) return `<div class="rp-folded" data-rp-id="${d.id}" data-rp-of="${d.reposition_of}" hidden></div>`;
     return `<div class="card${selectMode ? " sel-mode" : ""}${sel.has(d.id) ? " selected" : ""}${dis ? " disabled" : ""}" data-id="${d.id}">
       ${selectMode ? `<div class="chk">${sel.has(d.id) ? "✓" : ""}</div>` : ""}<div class="cbody">
-      <div class="row"><b>${esc(d.start_address)} → ${esc(d.end_address)}</b></div>
+      <div class="row"><b>${esc(d.start_address)} → ${esc(d.end_address)}</b>${reposBadge(d)}</div>
       <div class="row muted"><span>${fmtDate(d.start_date)} · ${fmtDur(d.duration_min)}</span>${badge(d)}</div>
       <div class="stats"><span>${ic("ruler")} ${n(d.distance_km)} km</span><span>${ic("battery")} ${d.start_battery_level ?? "—"}% → ${d.end_battery_level ?? "—"}%</span><span>${ic("bolt")} ${n(d.efficiency_wh_km, 0)} Wh/km</span></div>
+      ${reposChip(d, fold())}
     </div></div>`; };
   const bar = () => {
     const tip = v.querySelector("#seltip"), btn = v.querySelector("#selmode");
@@ -200,15 +205,16 @@ export async function showDriveList(ctx: Ctx, mode?: boolean, preselect: number[
       restore: doRestore && !q, dateOf: d => d.start_date, card: cardHTML,
       empty: q ? t("drives.noSearch") : t("home.noDrives"),
       header: (m, tot, loaded) => `<b>${monthLabel(m)}</b><span>${tot ? `${t("drives.monthHead", { n: tot.drive_count, km: n(tot.distance_km, 0) })} · ${fmtDur(tot.duration_min)}`
-        : t("drives.monthHead", { n: loaded.length, km: n(loaded.reduce((a, d) => a + (d.distance_km ?? 0), 0), 0) })}</span>`,
-      bind: root => root.querySelectorAll<HTMLElement>(".card[data-id]").forEach(el => el.onclick = () => {
+        : t("drives.monthHead", { n: countDrives(loaded), km: n(loaded.reduce((a, d) => a + (d.distance_km ?? 0), 0), 0) })}</span>`,
+      bind: root => { bindRepos(root, byId, id => { list!.leave(); ctx.showDrive(id, () => showDriveList(ctx, undefined, [], true)); });
+        root.querySelectorAll<HTMLElement>(".card[data-id]").forEach(el => el.onclick = () => {
         const id = Number(el.dataset.id), d = byId.get(id);
         if (!selectMode) { list!.leave(); return ctx.showDrive(id, () => showDriveList(ctx, undefined, [], true)); }
         if (d?.journey_id) return;
         sel.has(id) ? sel.delete(id) : sel.add(id);
         el.classList.toggle("selected", sel.has(id)); el.querySelector(".chk")!.textContent = sel.has(id) ? "✓" : "";
         bar();
-      }),
+      }); },
     });
   };
 
@@ -230,9 +236,9 @@ export async function showDriveList(ctx: Ctx, mode?: boolean, preselect: number[
   const sm = v.querySelector<HTMLElement>("#selmode");
   if (sm) sm.onclick = () => {
     selectMode = !selectMode; if (!selectMode) sel.clear();
-    // re-render loaded cards in place (keeps items and scroll)
-    v.querySelectorAll<HTMLElement>("#dlist .card[data-id]").forEach(el => {
-      const d = byId.get(Number(el.dataset.id)); if (!d) return;
+    // re-render loaded cards in place (keeps items and scroll); folded re-parks show on their own while selecting
+    v.querySelectorAll<HTMLElement>("#dlist .card[data-id], #dlist .rp-folded").forEach(el => {
+      const d = byId.get(Number(el.dataset.id ?? el.dataset.rpId)); if (!d) return;
       const t = document.createElement("div"); t.innerHTML = cardHTML(d); el.replaceWith(t.firstElementChild!);
     });
     list?.rebind(); bar();
@@ -386,12 +392,19 @@ export async function showJourney(ctx: Ctx, id: number) {
   const chargeById = new Map(j.charges.map(c => [c.id, c]));
   const used = new Set<number>();
   const tl: string[] = [];
-  j.drives.forEach((d, i) => {
+  // re-parks (api_level 25) fold under their drive when it is part of the journey; stops are keyed by the drive before them
+  const inJ = new Map(j.drives.map(d => [d.id, d]));
+  const stopAfter = new Map(j.stops.map(st => [st.after_drive_id, st]));
+  j.drives.forEach(d => {
+    const fold = d.reposition_of != null && inJ.has(d.reposition_of);
+    if (fold) return;
+    const kids = { ...d, repositions: (d.repositions ?? []).filter(k => inJ.has(k)) };
     tl.push(`<div class="tl drive"><div class="card" data-drive="${d.id}">
-      <div class="row"><b>${esc(d.start_address)} → ${esc(d.end_address)}</b></div>
+      <div class="row"><b>${esc(d.start_address)} → ${esc(d.end_address)}</b>${reposBadge(d)}</div>
       <div class="row muted">${fmtTime(d.start_date)} – ${fmtTime(d.end_date)} · ${fmtDur(d.duration_min)}</div>
-      <div class="stats"><span>${ic("ruler")} ${n(d.distance_km)} km</span><span>${ic("battery")} ${d.start_battery_level ?? "—"}% → ${d.end_battery_level ?? "—"}%</span><span>${ic("bolt")} ${n(d.efficiency_wh_km, 0)} Wh/km</span><span data-wx="${d.id}"></span></div></div></div>`);
-    const st = j.stops[i];
+      <div class="stats"><span>${ic("ruler")} ${n(d.distance_km)} km</span><span>${ic("battery")} ${d.start_battery_level ?? "—"}% → ${d.end_battery_level ?? "—"}%</span><span>${ic("bolt")} ${n(d.efficiency_wh_km, 0)} Wh/km</span><span data-wx="${d.id}"></span></div>
+      ${reposChip(kids, true)}</div></div>`);
+    const st = stopAfter.get(d.id);
     if (st) {
       const chs = st.charge_ids.map(c => chargeById.get(c)).filter(Boolean) as Charge[];
       chs.forEach(c => used.add(c.id));
@@ -405,7 +418,7 @@ export async function showJourney(ctx: Ctx, id: number) {
   const extra = j.charges.filter(c => !used.has(c.id)); // e.g. charge at the very end
   extra.forEach(c => tl.push(`<div class="tl charge"><div class="card" data-charge="${c.id}"><div class="row"><b>${ic("bolt")} ${esc(c.address)}</b>${c.cost != null ? `<span class="cost">${fmtMoney(c.cost, c.currency)}</span>` : ""}</div>
     <div class="row muted">${fmtTime(c.start_date)} · +${n(c.charge_energy_added, 1)} kWh</div></div></div>`));
-  const meta = `${fmtDate(s.start_date)} – ${fmtDate(s.end_date)} · ${t("j.meta", { n: j.drives.length })}${s.charge_count ? t("card.metaCharges", { n: s.charge_count }) : ""}`;
+  const meta = `${fmtDate(s.start_date)} – ${fmtDate(s.end_date)} · ${t("j.meta", { n: countDrives(j.drives) })}${s.charge_count ? t("card.metaCharges", { n: s.charge_count }) : ""}`;
   const rw = ctx.canWrite();
   const pen = rw ? `<span class="pen" id="jedit" title="${t("j.editTitle")}">✎</span>` : "";
   const heroOn = p2 && !!j.has_cover;
@@ -447,6 +460,7 @@ export async function showJourney(ctx: Ctx, id: number) {
   gx.onclick = () => runExport(gx, v.querySelector<HTMLElement>("#x-msg"), journeyGpx(j));
   (v.querySelector("#j-card") as HTMLElement).onclick = () => showJourneyCard(ctx, j, self, pathP);
   v.querySelectorAll<HTMLElement>("[data-drive]").forEach(el => el.onclick = () => ctx.showDrive(Number(el.dataset.drive), self));
+  bindRepos(v, inJ, id => ctx.showDrive(id, self));
   v.querySelectorAll<HTMLElement>("[data-charge]").forEach(el => el.onclick = () => ctx.showCharge(Number(el.dataset.charge), self));
   const edit = () => nameDialog({ title: t("j.edit"), name: j.name, note: j.note ?? "", ok: t("common.save"),
     save: async (name, note) => { await api(`/api/journeys/${id}`, "PATCH", { name, note: note ?? "" }); self(); },   // "" clears the note (also on servers before 0.14.1, which read null as "unchanged")
@@ -581,7 +595,7 @@ function phase2(ctx: Ctx, v: HTMLElement, j: Journey, getMap: () => DriveMap | n
     const days = d0 && d1 ? Math.round((day(d1) - day(d0)) / 864e5) + 1 : 1;
     const f = (d: Date | null) => d ? fmtDay(d) : "—";
     const canvas = await J2.renderCard({ title: j.name, dateText: days > 1 ? `${f(d0)} – ${f(d1)}` : f(d0), days, distance_km: s.distance_km,
-      energy_kwh: s.energy_used_kwh, wh_km: s.efficiency_wh_km, costs: s.costs, drives: j.drives.length, charges: s.charge_count,
+      energy_kwh: s.energy_used_kwh, wh_km: s.efficiency_wh_km, costs: s.costs, drives: countDrives(j.drives), charges: s.charge_count,
       from: s.start_address ?? "?", to: s.end_address ?? "?", image: img, route: getRoute() }, effectiveTheme() === "dark");
     msg("");
     J2.shareDialog(canvas, `DriveLens-${j.name.replace(/[\\/:*?"<>|\s]+/g, "_").slice(0, 40)}.png`);

@@ -17,7 +17,9 @@ export const attribution = () => db?.attribution ?? "";
 type Kind = "home" | "supercharger" | "other";
 const KINDS: Kind[] = ["home", "supercharger", "other"];
 interface State { day: string; aliases: Record<number, { name: string; at: number }>; categories: Record<number, { category: Kind; at: number }>; costs: Record<number, { amount: number; currency: string; note: string | null } | null>;
-  journeys: { id: number; name: string; note: string | null; drive_ids: number[]; cover: string | null; cover_at: number | null }[]; nextJ: number; dismissed: number[] }
+  journeys: { id: number; name: string; note: string | null; drive_ids: number[]; cover: string | null; cover_at: number | null }[]; nextJ: number; dismissed: number[];
+  /** shared re-park thresholds (api_level 25, GET/PUT /api/settings); absent = defaults */
+  reposition?: { minutes: number; km: number } }
 const SKEY = "drivelens-demo-state";
 let db: DB; let st: State;
 const tokyoDay = (ms: number) => new Date(ms + 9 * 3600e3).toISOString().slice(0, 10);
@@ -68,6 +70,32 @@ const geo = (id: number | null) => db.geofences.find(g => g.id === id) ?? null;
 const aliasOf = (id: number | null) => id != null ? st.aliases[id]?.name ?? null : null;
 const place = (aid: number | null, gid: number | null) => aliasOf(aid) ?? geo(gid)?.name ?? (() => { const a = addr(aid); return a ? [a.name, a.city].filter(Boolean).join(", ") : null; })();
 const energy = (d: DDrive) => (d.srr - d.err) * db.car.efficiency;
+// ----- re-parking (api_level 25), same rules as api/src/repos.rs -----
+const REPOS_DEFAULT = { minutes: 10, km: 1 };
+const reposCfg = () => st.reposition ?? REPOS_DEFAULT;
+/** place key: alias (case-insensitive, trimmed) → geofence → address */
+const placeKey = (aid: number | null, gid: number | null) => { const a = aliasOf(aid); return a != null ? `n:${a.trim().toLowerCase()}` : gid != null ? `g:${gid}` : aid != null ? `a:${aid}` : null; };
+let reposMemo: { sig: string; of: Map<number, number>; kids: Map<number, number[]> } | null = null;
+/** of: repositioning → the drive it is folded into; kids: drive → its repositionings (oldest first) */
+function repos() {
+  const c = reposCfg(), sig = `${c.minutes}|${c.km}|${JSON.stringify(st.aliases)}|${db.drives.length}|${db.now}`;
+  if (reposMemo?.sig === sig) return reposMemo;
+  const of = new Map<number, number>(), kids = new Map<number, number[]>();
+  if (c.minutes > 0) {
+    const ds = [...db.drives].sort((a, b) => a.start - b.start || a.id - b.id);
+    let parent: number | null = null;
+    ds.forEach((d, i) => {
+      const p = ds[i - 1], k = placeKey(d.ea, d.eg);
+      const r = !!p && k != null && k === placeKey(p.ea, p.eg) && d.distance <= c.km + 1e-9
+        && Math.floor(d.start / 1000) >= Math.floor(p.end / 1000) && d.start - p.end <= c.minutes * 60e3;
+      if (r && parent != null) { of.set(d.id, parent); kids.set(parent, [...(kids.get(parent) ?? []), d.id]); }
+      else parent = d.id;
+    });
+  }
+  return (reposMemo = { sig, of, kids });
+}
+const isRepos = (d: DDrive) => repos().of.has(d.id);
+const countDrives = (ds: DDrive[]) => ds.filter(d => !isRepos(d)).length;
 const journeyOf = (driveId: number) => st.journeys.find(j => j.drive_ids.includes(driveId)) ?? null;
 const driveById = (id: number) => db.drives.find(d => d.id === id) ?? null;
 const chargeById = (id: number) => db.charges.find(c => c.id === id) ?? null;
@@ -78,7 +106,8 @@ function driveJson(d: DDrive) {
     start_address_id: d.sa, end_address_id: d.ea, start_alias: aliasOf(d.sa), end_alias: aliasOf(d.ea), distance_km: d.distance, duration_min: d.duration_min,
     speed_max: d.speed_max, start_battery_level: s.battery_level, end_battery_level: e.battery_level, energy_kwh: energy(d),
     efficiency_wh_km: d.distance > 0 ? energy(d) * 1000 / d.distance : null, outside_temp_avg: d.temp,
-    start_lat: s.lat, start_lng: s.lng, end_lat: e.lat, end_lng: e.lng, journey_id: j?.id ?? null, journey_name: j?.name ?? null };
+    start_lat: s.lat, start_lng: s.lng, end_lat: e.lat, end_lng: e.lng, journey_id: j?.id ?? null, journey_name: j?.name ?? null,
+    reposition_of: repos().of.get(d.id) ?? null, repositions: repos().kids.get(d.id) ?? null };
 }
 /** effective cost: manual (demo edits > bundled manual) > TeslaMate */
 function costOf(c: DCharge) {
@@ -192,9 +221,9 @@ function stats(q: URLSearchParams) {
     if (g.m) monthCosts.push(ca);
   }
   const tmCost = (a: DCharge[]) => { const v = a.filter(c => c.cost != null); return v.length ? sum(v, c => c.cost!) : null; };
-  return ok({ stats: { total_distance_km: sum(db.drives, d => d.distance), drive_count: db.drives.length, charge_count: db.charges.length,
+  return ok({ stats: { total_distance_km: sum(db.drives, d => d.distance), drive_count: countDrives(db.drives), charge_count: db.charges.length,
       total_energy_added_kwh: sum(db.charges, c => c.added), total_cost: tmCost(db.charges), costs },
-    this_month: { month: m, distance_km: dm.length ? sum(dm, d => d.distance) : null, drive_count: dm.length, drive_energy_kwh: dm.length ? sum(dm, energy) : null,
+    this_month: { month: m, distance_km: dm.length ? sum(dm, d => d.distance) : null, drive_count: countDrives(dm), drive_energy_kwh: dm.length ? sum(dm, energy) : null,
       charge_count: cm.length, charge_energy_added_kwh: cm.length ? sum(cm, c => c.added) : null, charge_cost: tmCost(cm), charge_costs: monthCosts },
     timezone: tz });
 }
@@ -202,7 +231,7 @@ function months(q: URLSearchParams) {
   const tz = q.get("tz") || "UTC"; if (!validTz(tz)) return err(400, "unknown tz");
   const by = new Map<string, { month: string; drive_count: number; distance_km: number; duration_min: number; charge_count: number; energy_added_kwh: number }>();
   const g = (m: string) => { let o = by.get(m); if (!o) { o = { month: m, drive_count: 0, distance_km: 0, duration_min: 0, charge_count: 0, energy_added_kwh: 0 }; by.set(m, o); } return o; };
-  for (const d of db.drives) { const o = g(ym(d.start, tz)); o.drive_count++; o.distance_km += d.distance; o.duration_min += d.duration_min; }
+  for (const d of db.drives) { const o = g(ym(d.start, tz)); if (!isRepos(d)) o.drive_count++; o.distance_km += d.distance; o.duration_min += d.duration_min; }
   for (const c of db.charges) { const o = g(ym(c.start, tz)); o.charge_count++; o.energy_added_kwh += c.added; }
   return ok([...by.values()].sort((a, b) => b.month.localeCompare(a.month)).map(o => ({ ...o, distance_km: r1(o.distance_km), energy_added_kwh: r1(o.energy_added_kwh) })));
 }
@@ -246,7 +275,7 @@ function report(q: URLSearchParams) {
   const ov = () => ({ distance_km: 0, drive_duration_min: 0, drive_count: 0, energy_used_kwh: 0, energy_added_kwh: 0, charge_count: 0, costs: [] as Money[], efficiency_wh_km: null as number | null });
   const o = ov(), pr = ov();
   const days = new Map<string, [number, number]>(); for (let i = 1; i <= dim; i++) days.set(`${month}-${String(i).padStart(2, "0")}`, [0, 0]);
-  for (const x of drives) { const t = x.cur ? o : pr; t.distance_km += x.d.distance; t.drive_duration_min += x.d.duration_min; t.drive_count++; t.energy_used_kwh += Math.max(0, energy(x.d)); if (x.cur) { const e = days.get(x.day); if (e) e[0] += x.d.distance; } }
+  for (const x of drives) { const t = x.cur ? o : pr; t.distance_km += x.d.distance; t.drive_duration_min += x.d.duration_min; if (!isRepos(x.d)) t.drive_count++; t.energy_used_kwh += Math.max(0, energy(x.d)); if (x.cur) { const e = days.get(x.day); if (e) e[0] += x.d.distance; } }
   const split = ["home", "supercharger", "other"].map(kind => ({ kind, count: 0, energy_kwh: 0, costs: [] as Money[] }));
   for (const x of charges) { const cur = x.k.currency ?? defCur, t = x.cur ? o : pr;
     t.energy_added_kwh += x.c.added; t.charge_count++; if (x.k.cost != null) addMoney(t.costs, cur, x.k.cost);
@@ -275,7 +304,7 @@ function trends(q: URLSearchParams) {
   const t0 = monthStart(ms[0], tz), t1 = monthStart(shiftM(month, 1), tz);
   const { drives, charges } = reportRows(t0, t1, t0, tz);
   const by = new Map(ms.map(m => [m, { month: m, distance_km: 0, energy_used_kwh: 0, energy_added_kwh: 0, efficiency_wh_km: null as number | null, drive_count: 0, charge_count: 0, costs: [] as Money[], home_kwh: 0, supercharger_kwh: 0, other_kwh: 0 }]));
-  for (const x of drives) { const m = by.get(x.day.slice(0, 7)); if (!m) continue; m.distance_km += x.d.distance; m.energy_used_kwh += Math.max(0, energy(x.d)); m.drive_count++; }
+  for (const x of drives) { const m = by.get(x.day.slice(0, 7)); if (!m) continue; m.distance_km += x.d.distance; m.energy_used_kwh += Math.max(0, energy(x.d)); if (!isRepos(x.d)) m.drive_count++; }
   for (const x of charges) { const m = by.get(x.day.slice(0, 7)); if (!m) continue; m.energy_added_kwh += x.c.added; m.charge_count++;
     if (x.kind === "home") m.home_kwh += x.c.added; else if (x.kind === "supercharger") m.supercharger_kwh += x.c.added; else m.other_kwh += x.c.added;
     if (x.k.cost != null) addMoney(m.costs, x.k.currency ?? defCur, x.k.cost); }
@@ -428,12 +457,12 @@ function yearReview(q: URLSearchParams) {
     const month = x.day.slice(0, 7);
     const m = by.get(month); if (!m) continue;
     m.distance_km += x.d.distance;
-    m.drive_count += 1;
+    if (!isRepos(x.d)) m.drive_count += 1;
     m.drive_duration_min += x.d.duration_min;
     m.energy_used_kwh += Math.max(0, energy(x.d));
     if (!longest || x.d.distance > longest.d.distance) longest = x;
     const endName = place(x.d.ea, x.d.eg) || "—";
-    if (endName !== "—") places.set(endName, (places.get(endName) ?? 0) + 1);
+    if (endName !== "—" && !isRepos(x.d)) places.set(endName, (places.get(endName) ?? 0) + 1);
   }
   for (const x of charges) {
     const month = x.day.slice(0, 7);
@@ -510,7 +539,7 @@ function yearReview(q: URLSearchParams) {
 
   // Demo consistency: calendar year must not exceed lifetime / trailing-12m windows.
   const lifeKm = db.drives.reduce((s, d) => s + d.distance, 0);
-  const lifeDrives = db.drives.length;
+  const lifeDrives = countDrives(db.drives);
   const lifeCharges = db.charges.length;
   const lifeKwh = db.charges.reduce((s, c) => s + c.added, 0);
   if (totals.distance_km > r1(lifeKm) + 0.15 || totals.drive_count > lifeDrives
@@ -536,7 +565,7 @@ function yearReview(q: URLSearchParams) {
 export function demoConsistencySnapshot(tz = "Asia/Tokyo") {
   if (!db) initDemo();
   const lifeKm = r1(db.drives.reduce((s, d) => s + d.distance, 0));
-  const lifeDrives = db.drives.length;
+  const lifeDrives = countDrives(db.drives);
   const lifeCharges = db.charges.length;
   const lifeKwh = r1(db.charges.reduce((s, c) => s + c.added, 0));
   const year = Number(ym(db.now, tz).slice(0, 4));
@@ -582,7 +611,7 @@ function journeyRow(j: State["journeys"][0]) {
   const ds = j.drive_ids.map(driveById).filter((d): d is DDrive => !!d).sort((a, b) => a.start - b.start);
   const f = ds[0], l = ds[ds.length - 1];
   return { id: j.id, car_id: DEMO_CAR_ID, name: j.name, note: j.note, start_date: f ? TS(f.start) : null, end_date: l ? TS(Math.max(...ds.map(d => d.end))) : null,
-    start_address: f ? place(f.sa, f.sg) : null, end_address: l ? place(l.ea, l.eg) : null, drive_count: ds.length,
+    start_address: f ? place(f.sa, f.sg) : null, end_address: l ? place(l.ea, l.eg) : null, drive_count: countDrives(ds),
     distance_km: ds.length ? r1(ds.reduce((s, d) => s + d.distance, 0)) : null, duration_min: ds.length ? ds.reduce((s, d) => s + d.duration_min, 0) : null,
     energy_kwh: ds.length ? r1(ds.reduce((s, d) => s + energy(d), 0)) : null, _s0: f?.start ?? -Infinity };
 }
@@ -623,7 +652,8 @@ function journeyDetail(id: number): Res {
   sm.efficiency_wh_km = sm.distance_km > 0 ? r1(sm.energy_used_kwh * 1000 / sm.distance_km) : null;
   sm.distance_km = r1(sm.distance_km); sm.energy_used_kwh = r1(sm.energy_used_kwh); sm.charged_kwh = r1(sm.charged_kwh);
   const ep = (s: string) => Math.floor(Date.parse(s) / 1000);
-  const stops = drives.slice(1).map((b, i) => { const a = drives[i]; const ta = ep(a.end_date), tb = ep(b.start_date);
+  const main = drives.filter(d => d.reposition_of == null);   // a re-park is not a stop
+  const stops = main.slice(1).map((b, i) => { const a = main[i]; const ta = ep(a.end_date), tb = ep(b.start_date);
     const ch = charges.filter(c => { const t = ep(c.start_date); return t >= ta - 120 && t <= tb; });
     return { after_drive_id: a.id, before_drive_id: b.id, start_date: a.end_date, end_date: b.start_date, duration_min: Math.max(0, Math.floor((tb - ta) / 60)), address: a.end_address,
       lat: a.end_lat, lng: a.end_lng, charge_ids: ch.map(c => c.id), charged_kwh: r1(ch.reduce((s, c) => s + c.charge_energy_added, 0)) }; });
@@ -900,7 +930,8 @@ function timeline(q: URLSearchParams) {
   });
 }
 
-// ---------------- frequent places (api_level 24), same rules as api/src/places.rs ----------------
+// ---------------- frequent places (api_level 24/25), same rules as api/src/places.rs ----------------
+// one place = one place key (alias → geofence → address); re-parks are not arrivals, a stay runs to the next real departure
 function places(q: URLSearchParams) {
   const sort = q.get("sort") ?? "visits";
   if (!["visits", "stay", "charges"].includes(sort)) return err(400, "sort must be visits, stay or charges");
@@ -909,26 +940,30 @@ function places(q: URLSearchParams) {
   const limit = Math.min(200, Math.max(1, Number(q.get("limit") ?? 50) || 50));
   const only = q.get("address_id") == null ? null : Number(q.get("address_id"));
   const since = days == null ? -Infinity : db.now - days * 86400e3;
-  type P = { aid: number; arrivals: number; stay: number; stays: number; charges: number; kwh: number; first: number; last: number; lastArr: number; geo: number | null; lat: number | null; lng: number | null };
-  const by = new Map<number, P>();
-  const get = (aid: number) => { let x = by.get(aid); if (!x) by.set(aid, x = { aid, arrivals: 0, stay: 0, stays: 0, charges: 0, kwh: 0, first: Infinity, last: -Infinity, lastArr: -Infinity, geo: null, lat: null, lng: null }); return x; };
-  const drives = [...db.drives].sort((a, b) => a.start - b.start || a.id - b.id);
-  drives.forEach((d, i) => {
-    if (d.end < since || (only != null && d.ea !== only)) return;
-    const x = get(d.ea), next = drives[i + 1];
+  type P = { key: string; aid: number; aids: Set<number>; arrivals: number; stay: number; stays: number; charges: number; kwh: number; first: number; last: number; lastArr: number;
+    lastCh: number; geo: number | null; lat: number | null; lng: number | null };
+  const by = new Map<string, P>();
+  const get = (key: string, aid: number) => { let x = by.get(key); if (!x) by.set(key, x = { key, aid, aids: new Set(), arrivals: 0, stay: 0, stays: 0, charges: 0, kwh: 0,
+    first: Infinity, last: -Infinity, lastArr: -Infinity, lastCh: -Infinity, geo: null, lat: null, lng: null }); x.aids.add(aid); return x; };
+  const all = [...db.drives].sort((a, b) => a.start - b.start || a.id - b.id);
+  const real = all.filter(d => !isRepos(d));
+  for (const d of all) if (isRepos(d) && d.end >= since) get(placeKey(d.ea, d.eg)!, d.ea);   // re-park addresses belong to the place
+  real.forEach((d, i) => {
+    if (d.end < since) return;
+    const x = get(placeKey(d.ea, d.eg)!, d.ea), next = real[i + 1];
     x.arrivals++;
     if (next && next.start > d.end) { x.stay += (next.start - d.end) / 60e3; x.stays++; }
     x.first = Math.min(x.first, d.end); x.last = Math.max(x.last, d.end);
-    if (d.end > x.lastArr) { const e = d.pos[d.pos.length - 1]; x.lastArr = d.end; x.geo = d.eg; x.lat = e.lat; x.lng = e.lng; }
+    if (d.end > x.lastArr) { const e = d.pos[d.pos.length - 1]; x.lastArr = d.end; x.aid = d.ea; x.geo = d.eg; x.lat = e.lat; x.lng = e.lng; }
   });
   for (const c of db.charges) {
-    if (c.start < since || (only != null && c.addr !== only)) continue;
-    const x = get(c.addr);
+    if (c.start < since) continue;
+    const x = get(placeKey(c.addr, c.geo)!, c.addr);
     x.charges++; x.kwh += c.added;
     x.first = Math.min(x.first, c.start); x.last = Math.max(x.last, c.start);
-    if (x.lastArr === -Infinity) { x.geo = c.geo; x.lat = c.lat; x.lng = c.lng; }
+    if (x.lastArr === -Infinity && c.start > x.lastCh) { x.lastCh = c.start; x.aid = c.addr; x.geo = c.geo; x.lat = c.lat; x.lng = c.lng; }
   }
-  const rows = [...by.values()].map(x => ({ ...x, stay: Math.floor(x.stay) }));
+  const rows = [...by.values()].filter(x => (x.arrivals > 0 || x.charges > 0) && (only == null || x.aids.has(only))).map(x => ({ ...x, stay: Math.floor(x.stay) }));
   const key: Record<string, (a: P, b: P) => number> = {
     visits: (a, b) => b.arrivals - a.arrivals || b.stay - a.stay,
     stay: (a, b) => b.stay - a.stay || b.arrivals - a.arrivals,
@@ -936,10 +971,30 @@ function places(q: URLSearchParams) {
   };
   rows.sort((a, b) => key[sort](a, b) || b.last - a.last || a.aid - b.aid);
   return ok({ days, sort, total: rows.length, places: rows.slice(0, limit).map(x => ({
-    address_id: x.aid, name: place(x.aid, x.geo), alias: aliasOf(x.aid), geofence: geo(x.geo)?.name ?? null, city: addr(x.aid)?.city ?? null,
+    address_id: x.aid, address_ids: [...x.aids].sort((a, b) => a - b), name: place(x.aid, x.geo), alias: aliasOf(x.aid), geofence: geo(x.geo)?.name ?? null, city: addr(x.aid)?.city ?? null,
     lat: x.lat, lng: x.lng, arrivals: x.arrivals, stay_min: x.stay, avg_stay_min: x.stays ? Math.floor(x.stay / x.stays) : null,
     charges: x.charges, energy_kwh: r1(x.kwh), first_visit: TS(x.first), last_visit: TS(x.last) })) });
 }
+
+/** GET/PUT /api/settings (api_level 25): shared re-park thresholds, kept in the demo state */
+function settings(M: string, B: Record<string, unknown>): Res {
+  const body = () => ({ reposition: reposCfg(), available: true, defaults: { reposition: REPOS_DEFAULT } });
+  if (M === "GET") return ok(body());
+  if (M === "PUT") {
+    const r = B.reposition as { minutes?: unknown; km?: unknown } | undefined;
+    if (r != null) {
+      const minutes = Number(r.minutes), km = Number(r.km);
+      if (!Number.isInteger(minutes) || minutes < 0 || minutes > 60) return err(400, "reposition.minutes must be 0-60");
+      if (!Number.isFinite(km) || km < 0.1 || km > 5) return err(400, "reposition.km must be 0.1-5");
+      st.reposition = { minutes, km: r1(km) }; commit();
+    }
+    return ok(body());
+  }
+  return err(405, "method not allowed");
+}
+
+/** `address_ids=1,2` (api_level 25); null when absent */
+const idList = (q: URLSearchParams) => { const r = q.get("address_ids"); return r == null || !r.trim() ? null : new Set(r.split(",").map(x => Number(x.trim())).filter(Number.isInteger)); };
 
 // ---------------- router ----------------
 export function handle(method: string, url: string, body: unknown): Res {
@@ -959,8 +1014,9 @@ export function handle(method: string, url: string, body: unknown): Res {
   if (p === "/api/drives") {
     const raw = (q.get("q") ?? "").trim().slice(0, 100);
     let rows = db.drives;
-    const aid = q.get("address_id");
+    const aid = q.get("address_id"), aids = idList(q);
     if (aid != null) rows = rows.filter(d => d.sa === Number(aid) || d.ea === Number(aid));
+    if (aids) rows = rows.filter(d => aids.has(d.sa) || aids.has(d.ea));
     if (raw) {
       const needle = raw.toLowerCase();
       rows = rows.filter(d => {
@@ -973,7 +1029,9 @@ export function handle(method: string, url: string, body: unknown): Res {
   }
   if ((m = p.match(/^\/api\/drives\/(\d+)$/))) { const d = driveById(Number(m[1])); return d ? ok(driveJson(d)) : err(404, "not found"); }
   if ((m = p.match(/^\/api\/drives\/(\d+)\/path$/))) return drivePath(Number(m[1]));
-  if (p === "/api/charges") { const aid = q.get("address_id"); return list(aid == null ? db.charges : db.charges.filter(c => c.addr === Number(aid)), q, chargeJson); }
+  if (p === "/api/charges") { const aid = q.get("address_id"), aids = idList(q);
+    return list(db.charges.filter(c => (aid == null || c.addr === Number(aid)) && (!aids || aids.has(c.addr))), q, chargeJson); }
+  if (p === "/api/settings") return settings(M, B);
   if ((m = p.match(/^\/api\/charges\/(\d+)$/))) { const c = chargeById(Number(m[1])); return c ? ok({ ...chargeJson(c), ...sessionKind(c), points: chargePoints(c) }) : err(404, "not found"); }
   if ((m = p.match(/^\/api\/charges\/(\d+)\/cost$/))) {
     const c = chargeById(Number(m[1])); if (!c) return err(404, "charge not found");

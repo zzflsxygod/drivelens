@@ -22,7 +22,7 @@ const costTxt = (l: Money[]) => l.length ? l.map(m => fmtMoney(m.amount, m.curre
 /** Places in visiting order: each drive's start and end (alias when set), consecutive repeats merged, unknown places skipped. */
 export function journeyStops(drives: Drive[]): string[] {
   const out: string[] = [];
-  for (const d of drives) for (const p of [d.start_alias ?? d.start_address, d.end_alias ?? d.end_address]) {
+  for (const d of drives.filter(x => x.reposition_of == null)) for (const p of [d.start_alias ?? d.start_address, d.end_alias ?? d.end_address]) {
     const s = p?.trim();
     if (s && out[out.length - 1] !== s) out.push(s);
   }
