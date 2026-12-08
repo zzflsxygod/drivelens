@@ -166,9 +166,12 @@ fn clean_note(n: Option<&str>) -> Result<Option<String>, Response> {
     Ok(n.map(String::from))
 }
 
+/// Sorted, de-duplicated drive ids (a repeated id in a request is ignored).
+fn unique_ids(ids: &[i64]) -> Vec<i64> { let mut v = ids.to_vec(); v.sort(); v.dedup(); v }
+
 /// Checks drive ids: exist, finished, one car, not in another journey. Returns the car id.
 async fn check_drives(db: &PgPool, ids: &[i64], own: Option<i64>) -> Result<Result<i64, Response>, ApiError> {
-    let mut ids = ids.to_vec(); ids.sort(); ids.dedup();
+    let ids = unique_ids(ids);
     if ids.is_empty() || ids.len() > 500 { return Ok(Err(err(StatusCode::BAD_REQUEST, "drive_ids must contain 1-500 drives"))); }
     let rows: Vec<(i64, i64, Option<i64>)> = sqlx::query_as(
         "SELECT d.id::int8, d.car_id::int8, jd.journey_id::int8 FROM drives d
@@ -194,7 +197,7 @@ pub async fn create(State(s): State<AppState>, Json(b): Json<CreateBody>) -> Res
     let id: i32 = sqlx::query_scalar("INSERT INTO drivelens.journeys (car_id, name, note) VALUES ($1, $2, $3) RETURNING id")
         .bind(car as i32).bind(&name).bind(&note).fetch_one(&mut *tx).await?;
     let ins = sqlx::query("INSERT INTO drivelens.journey_drives (journey_id, drive_id) SELECT $1, unnest($2::int4[])")
-        .bind(id).bind(b.drive_ids.iter().map(|&i| i as i32).collect::<Vec<_>>()).execute(&mut *tx).await;
+        .bind(id).bind(unique_ids(&b.drive_ids).into_iter().map(|i| i as i32).collect::<Vec<_>>()).execute(&mut *tx).await;
     if let Err(sqlx::Error::Database(e)) = &ins { if e.code().as_deref() == Some("23505") {
         return Ok(err(StatusCode::CONFLICT, "some drives already belong to another journey"));
     } }
@@ -226,7 +229,7 @@ pub async fn set_drives(State(s): State<AppState>, Path(id): Path<i64>, Json(b):
     let Some(car) = car else { return Ok(err(StatusCode::NOT_FOUND, "journey not found")) };
     let dcar = match check_drives(&s.db, &b.drive_ids, Some(id)).await? { Ok(c) => c, Err(r) => return Ok(r) };
     if dcar != car as i64 { return Ok(err(StatusCode::BAD_REQUEST, "drives belong to a different car")); }
-    let ids: Vec<i32> = b.drive_ids.iter().map(|&i| i as i32).collect();
+    let ids: Vec<i32> = unique_ids(&b.drive_ids).into_iter().map(|i| i as i32).collect();
     let mut tx = s.db.begin().await?;
     sqlx::query("DELETE FROM drivelens.journey_drives WHERE journey_id = $1 AND NOT (drive_id = ANY($2))").bind(id as i32).bind(&ids).execute(&mut *tx).await?;
     let ins = sqlx::query("INSERT INTO drivelens.journey_drives (journey_id, drive_id) SELECT $1, unnest($2::int4[]) ON CONFLICT (drive_id) DO NOTHING")

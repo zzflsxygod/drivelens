@@ -345,7 +345,8 @@ async fn load_stats(s: &AppState, id: i64, tz: &str, cur: &str) -> Result<Option
     )).bind(id).bind(tz).bind(cur).fetch_all(db).await?;
     for (currency, m, amount, count) in rows {
         let ca = CurrencyAmount { currency, amount, count };
-        if let Some(t) = stats.costs.iter_mut().find(|t| t.currency == ca.currency) { t.amount += ca.amount; t.count += ca.count; }
+        // re-round after adding the two rounded groups, so no float artifacts (1234.5600000000002) reach the JSON
+        if let Some(t) = stats.costs.iter_mut().find(|t| t.currency == ca.currency) { t.amount = ((t.amount + ca.amount) * 100.0).round() / 100.0; t.count += ca.count; }
         else { stats.costs.push(CurrencyAmount { ..ca.clone() }); }
         if m { this_month.charge_costs.push(ca); }
     }
