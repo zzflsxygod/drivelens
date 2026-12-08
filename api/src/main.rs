@@ -35,6 +35,7 @@ mod push;
 mod auth;
 mod timeline;
 mod places;
+mod repos;
 
 #[derive(Clone)]
 struct AppState {
@@ -148,6 +149,8 @@ struct ListParams {
     q: Option<String>,
     /// one TeslaMate address (api_level 24): drives that start or end there, charges at it
     address_id: Option<i64>,
+    /// several addresses, comma-separated (api_level 25: a merged place): drives that start or end at any, charges at any
+    address_ids: Option<String>,
 }
 impl ListParams {
     /// (timestamp text without zone, id) for keyset pagination
@@ -158,6 +161,12 @@ impl ListParams {
     }
     fn limit(&self) -> i64 { self.limit.unwrap_or(50).clamp(1, 500) }
     fn offset(&self) -> i64 { self.offset.unwrap_or(0).max(0) }
+    /// `address_ids` as int4 ids (at most 200; ids outside int4 or not numbers are dropped). None when absent or empty.
+    fn address_list(&self) -> Option<Vec<i32>> {
+        let v: Vec<i32> = self.address_ids.as_deref()?.split(',').filter_map(|x| x.trim().parse::<i64>().ok())
+            .filter_map(|x| i32::try_from(x).ok()).take(200).collect();
+        (!v.is_empty() || self.address_ids.as_deref().is_some_and(|x| !x.trim().is_empty())).then_some(v)
+    }
     /// Trimmed `q` for drives/journeys place search: empty → None; longer than 100 chars truncated; `!`/`%`/`_` escaped for ILIKE (ESCAPE '!').
     fn search_pattern(&self) -> Option<String> {
         let raw = self.q.as_deref()?.trim();
@@ -194,12 +203,12 @@ mod search_tests {
     #[test]
     fn search_pattern_trims_empty_and_caps() {
         use super::ListParams;
-        let empty = ListParams { car_id: None, limit: None, offset: None, id: None, before: None, paged: None, address_id: None, q: Some("  ".into()) };
+        let empty = ListParams { car_id: None, limit: None, offset: None, id: None, before: None, paged: None, address_id: None, address_ids: None, q: Some("  ".into()) };
         assert_eq!(empty.search_pattern(), None);
-        let none = ListParams { car_id: None, limit: None, offset: None, id: None, before: None, paged: None, address_id: None, q: None };
+        let none = ListParams { car_id: None, limit: None, offset: None, id: None, before: None, paged: None, address_id: None, address_ids: None, q: None };
         assert_eq!(none.search_pattern(), None);
         let long: String = "あ".repeat(120);
-        let p = ListParams { car_id: None, limit: None, offset: None, id: None, before: None, paged: None, address_id: None, q: Some(long) };
+        let p = ListParams { car_id: None, limit: None, offset: None, id: None, before: None, paged: None, address_id: None, address_ids: None, q: Some(long) };
         let pat = p.search_pattern().unwrap();
         // 100 chars + two % 
         assert_eq!(pat.chars().count(), 102);
@@ -346,6 +355,12 @@ struct Drive {
     journey_id: Option<i64>,
     #[sqlx(default)]
     journey_name: Option<String>,
+    /// api_level 25: this drive is a repositioning (re-park at the same place); the arrival it is folded into
+    #[sqlx(default)]
+    reposition_of: Option<i64>,
+    /// api_level 25: repositionings folded into this drive, oldest first (null when none)
+    #[sqlx(default)]
+    repositions: Option<Vec<i64>>,
 }
 
 #[derive(Serialize, FromRow)]
@@ -394,8 +409,8 @@ pub(crate) fn charge_select(costs: bool, al: &str) -> String {
 
 /// Bump when endpoints are added or changed (the app gates features on it).
 /// 3 = split home endpoints (v0.3.1) · 4 = charge power_kw (v0.3.2) · 5 = manual costs (v0.4.0)
-/// 6 = monthly report (v0.5.0) · 7 = JSON /health with version (v0.5.1) · 8 = journeys (v0.6.0) · 9 = dismiss suggestions (v0.6.1) · 10 = keyset paging + /cars/:id/months (v0.6.2) · 11 = journey cover, weather, speed bands (v0.7.0) · 12 = battery degradation, report footprint + 12-month trends (v0.9.0) · 13 = web push (v0.12.0) · 14 = TeslaMate-identical battery health, /battery `tm` (v0.13.0) · 15 = device auth: /api/auth/*, device tokens, pairing codes, read-only devices (v0.14.0) · 16 = place search (drives/journeys q) + car status TPMS (v0.15.0) · 17 = vampire drain parked SoC/range stats + optional push alert (unreleased) · 18 = charging cost stats: cross-month ¥/kWh, ¥/100 km, home/SuC/other (unreleased) · 19 = battery health trend rates/projections/spark on /battery `tm.trend` (unreleased) · 20 = year in review annual totals/highlights/YoY (unreleased) · 21 = TPMS history chart over positions (unreleased) · 22 = per-place charge category override: /api/addresses/categories, /api/addresses/:id/category, charge detail `category` / `charge_kind` (v0.17.0) · 23 = day timeline: /cars/:id/timeline (drive / charge / awake / asleep / offline segments of one local day) (unreleased) · 24 = frequent places: /cars/:id/places (arrivals, stay time, charges per address) + `address_id` filter on /drives and /charges (unreleased)
-pub(crate) const API_LEVEL: u32 = 24;
+/// 6 = monthly report (v0.5.0) · 7 = JSON /health with version (v0.5.1) · 8 = journeys (v0.6.0) · 9 = dismiss suggestions (v0.6.1) · 10 = keyset paging + /cars/:id/months (v0.6.2) · 11 = journey cover, weather, speed bands (v0.7.0) · 12 = battery degradation, report footprint + 12-month trends (v0.9.0) · 13 = web push (v0.12.0) · 14 = TeslaMate-identical battery health, /battery `tm` (v0.13.0) · 15 = device auth: /api/auth/*, device tokens, pairing codes, read-only devices (v0.14.0) · 16 = place search (drives/journeys q) + car status TPMS (v0.15.0) · 17 = vampire drain parked SoC/range stats + optional push alert (unreleased) · 18 = charging cost stats: cross-month ¥/kWh, ¥/100 km, home/SuC/other (unreleased) · 19 = battery health trend rates/projections/spark on /battery `tm.trend` (unreleased) · 20 = year in review annual totals/highlights/YoY (unreleased) · 21 = TPMS history chart over positions (unreleased) · 22 = per-place charge category override: /api/addresses/categories, /api/addresses/:id/category, charge detail `category` / `charge_kind` (v0.17.0) · 23 = day timeline: /cars/:id/timeline (drive / charge / awake / asleep / offline segments of one local day) (unreleased) · 24 = frequent places: /cars/:id/places (arrivals, stay time, charges per address) + `address_id` filter on /drives and /charges (v0.18.0) · 25 = repositioning: /api/settings (shared thresholds), drive `reposition_of` / `repositions`, places merged by alias / geofence with `address_ids`, `address_ids` filter on /drives and /charges, counts without repositionings (unreleased)
+pub(crate) const API_LEVEL: u32 = 25;
 
 /// Unauthenticated and DB-free (cheap; also used as the container health/version probe).
 /// {items, next_cursor} when ?paged=true, else the plain array (old clients).
@@ -421,18 +436,21 @@ struct MonthsParams { tz: Option<String> }
 struct MonthRow { month: String, drive_count: i64, distance_km: f64, duration_min: i64, charge_count: i64, energy_added_kwh: f64 }
 
 /// Per-month totals (user's tz) for list section headers and the month picker.
+/// `drive_count` leaves out repositionings (api_level 25); distance and duration include them.
 async fn car_months(State(s): State<AppState>, Path(id): Path<i64>, Query(p): Query<MonthsParams>) -> Result<Response, ApiError> {
     let tz = p.tz.unwrap_or_else(|| "UTC".into());
-    let r = sqlx::query_as::<_, MonthRow>(
-        "WITH d AS (SELECT to_char((start_date AT TIME ZONE 'UTC') AT TIME ZONE $2, 'YYYY-MM') AS month, count(*) AS n,
-                      COALESCE(sum(distance), 0)::float8 AS km, COALESCE(sum(duration_min), 0)::int8 AS dur
-                    FROM drives WHERE car_id = $1 AND end_date IS NOT NULL GROUP BY 1),
+    let rp = repos::rp(&s, alias_table(&s).await?).await?;
+    let r = sqlx::query_as::<_, MonthRow>(&format!(
+        "WITH d AS (SELECT to_char((d.start_date AT TIME ZONE 'UTC') AT TIME ZONE $2, 'YYYY-MM') AS month,
+                      count(*) FILTER (WHERE NOT COALESCE(rp.repos, false)) AS n,
+                      COALESCE(sum(d.distance), 0)::float8 AS km, COALESCE(sum(d.duration_min), 0)::int8 AS dur
+                    FROM drives d LEFT JOIN {rp} rp ON rp.id = d.id WHERE d.car_id = $1 AND d.end_date IS NOT NULL GROUP BY 1),
               c AS (SELECT to_char((start_date AT TIME ZONE 'UTC') AT TIME ZONE $2, 'YYYY-MM') AS month, count(*) AS n,
                       COALESCE(sum(charge_energy_added), 0)::float8 AS kwh
                     FROM charging_processes WHERE car_id = $1 AND end_date IS NOT NULL GROUP BY 1)
          SELECT COALESCE(d.month, c.month) AS month, COALESCE(d.n, 0)::int8 AS drive_count, round(COALESCE(d.km, 0)::numeric, 1)::float8 AS distance_km,
                 COALESCE(d.dur, 0)::int8 AS duration_min, COALESCE(c.n, 0)::int8 AS charge_count, round(COALESCE(c.kwh, 0)::numeric, 1)::float8 AS energy_added_kwh
-         FROM d FULL JOIN c ON c.month = d.month ORDER BY 1 DESC").bind(id).bind(&tz).fetch_all(&s.db).await;
+         FROM d FULL JOIN c ON c.month = d.month ORDER BY 1 DESC")).bind(id).bind(&tz).fetch_all(&s.db).await;
     Ok(match r {
         Ok(rows) => Json(rows).into_response(),
         Err(sqlx::Error::Database(e)) if e.code().as_deref() == Some("22023") => bad(StatusCode::BAD_REQUEST, "unknown tz"),
@@ -468,12 +486,13 @@ async fn list_charges(State(s): State<AppState>, Query(q): Query<ListParams>) ->
         "{} WHERE ($1::int8 IS NULL OR cp.car_id = $1) AND cp.end_date IS NOT NULL
            AND ($4::timestamptz IS NULL OR (cp.start_date, cp.id) < (($4::timestamptz AT TIME ZONE 'UTC'), $5::int4))
            AND ($6::int8 IS NULL OR cp.address_id = $6)
+           AND ($7::int4[] IS NULL OR cp.address_id = ANY($7))
          ORDER BY cp.start_date DESC, cp.id DESC LIMIT $2 OFFSET $3",
         charge_select(costs_ok(&s).await?, alias_table(&s).await?)
     );
     let (before, bid) = q.cursor();
     let rows = sqlx::query_as::<_, ChargeSummary>(&sql)
-        .bind(q.car_id).bind(q.limit()).bind(q.offset()).bind(before).bind(bid).bind(q.address_id)
+        .bind(q.car_id).bind(q.limit()).bind(q.offset()).bind(before).bind(bid).bind(q.address_id).bind(q.address_list())
         .fetch_all(&s.db).await?;
     Ok(Json(rows))
 }
@@ -497,8 +516,9 @@ async fn get_charge(State(s): State<AppState>, Path(id): Path<i64>) -> Result<Re
     Ok(Json(ChargeDetail { summary, category, charge_kind, points }).into_response())
 }
 
-/// Drive columns + joins (no WHERE). With `journeys`, also the journey id/name of each drive. `al` as in `charge_select`.
-pub(crate) fn drive_select(journeys: bool, al: &str) -> String {
+/// Drive columns + joins (no WHERE). With `journeys`, also the journey id/name of each drive. `al` as in `charge_select`,
+/// `rp` the repositioning relation from `repos::rp` (joined as `rp`).
+pub(crate) fn drive_select(journeys: bool, al: &str, rp: &str) -> String {
     let (jcols, jjoin) = if journeys {
         (", jd.journey_id::int8 AS journey_id, j.name AS journey_name",
          "LEFT JOIN drivelens.journey_drives jd ON jd.drive_id = d.id LEFT JOIN drivelens.journeys j ON j.id = jd.journey_id")
@@ -516,7 +536,8 @@ pub(crate) fn drive_select(journeys: bool, al: &str) -> String {
              CASE WHEN d.distance > 0 THEN ((d.start_rated_range_km - d.end_rated_range_km) * c.efficiency * 1000 / d.distance)::float8 END AS efficiency_wh_km,
              d.outside_temp_avg::float8 AS outside_temp_avg,
              sp.latitude::float8 AS start_lat, sp.longitude::float8 AS start_lng,
-             ep.latitude::float8 AS end_lat, ep.longitude::float8 AS end_lng{jcols}
+             ep.latitude::float8 AS end_lat, ep.longitude::float8 AS end_lng,
+             CASE WHEN rp.repos THEN rp.parent_id END AS reposition_of, rp.kids AS repositions{jcols}
            FROM drives d
            JOIN cars c ON c.id = d.car_id
            LEFT JOIN addresses sa ON sa.id = d.start_address_id
@@ -527,6 +548,7 @@ pub(crate) fn drive_select(journeys: bool, al: &str) -> String {
            LEFT JOIN geofences ge ON ge.id = d.end_geofence_id
            LEFT JOIN positions sp ON sp.id = d.start_position_id
            LEFT JOIN positions ep ON ep.id = d.end_position_id
+           LEFT JOIN {rp} rp ON rp.id = d.id
            {jjoin}"#
     )
 }
@@ -540,19 +562,20 @@ async fn list_drives(State(s): State<AppState>, Query(q): Query<ListParams>) -> 
                 COALESCE(sal.name, gs.name, CONCAT_WS(', ', COALESCE(sa.name, NULLIF(CONCAT_WS(' ', sa.road, sa.house_number), '')), sa.city)) ILIKE $7 ESCAPE '!'
              OR COALESCE(eal.name, ge.name, CONCAT_WS(', ', COALESCE(ea.name, NULLIF(CONCAT_WS(' ', ea.road, ea.house_number), '')), ea.city)) ILIKE $7 ESCAPE '!')
            AND ($8::int8 IS NULL OR d.start_address_id = $8 OR d.end_address_id = $8)
+           AND ($9::int4[] IS NULL OR d.start_address_id = ANY($9) OR d.end_address_id = ANY($9))
            ORDER BY d.start_date DESC, d.id DESC LIMIT $2 OFFSET $3",
-        drive_select(journey::tables_ok(&s).await?, alias_table(&s).await?)
+        { let al = alias_table(&s).await?; drive_select(journey::tables_ok(&s).await?, al, &repos::rp(&s, al).await?) }
     );
     let (before, bid) = q.cursor();
     let pat = q.search_pattern();
     let rows = sqlx::query_as::<_, Drive>(&sql)
-        .bind(q.car_id).bind(q.limit()).bind(q.offset()).bind(q.id).bind(before).bind(bid).bind(pat).bind(q.address_id)
+        .bind(q.car_id).bind(q.limit()).bind(q.offset()).bind(q.id).bind(before).bind(bid).bind(pat).bind(q.address_id).bind(q.address_list())
         .fetch_all(&s.db).await?;
     Ok(Json(rows))
 }
 
 async fn get_drive(State(s): State<AppState>, Path(id): Path<i64>) -> Result<Response, ApiError> {
-    let q = ListParams { car_id: None, limit: Some(1), offset: None, id: Some(id), before: None, paged: None, address_id: None, q: None };
+    let q = ListParams { car_id: None, limit: Some(1), offset: None, id: Some(id), before: None, paged: None, address_id: None, address_ids: None, q: None };
     let Json(mut rows) = list_drives(State(s), Query(q)).await?;
     Ok(match rows.pop() {
         Some(d) => Json(d).into_response(),
@@ -769,6 +792,7 @@ async fn migrate(db: &PgPool) -> anyhow::Result<()> {
     phase2::try_migrate(db).await;
     push::try_migrate(db).await;
     auth::try_migrate(db).await;   // after push: links push_subscriptions to devices
+    repos::try_migrate(db).await;
     Ok(())
 }
 
@@ -782,7 +806,8 @@ async fn log_features(s: &AppState) {
         ("manual costs", costs_ok(s).await.unwrap_or(false)), ("journeys", journey::tables_ok(s).await.unwrap_or(false)),
         ("suggestion dismissal", journey::dismiss_ok(s).await.unwrap_or(false)),
         ("journey cover", phase2::cover_ok(s).await.unwrap_or(false)), ("weather cache", phase2::weather_ok(s).await.unwrap_or(false)),
-        ("web push", push::push_ok(s).await.unwrap_or(false)), ("device auth", s.auth.available())];
+        ("web push", push::push_ok(s).await.unwrap_or(false)), ("device auth", s.auth.available()),
+        ("shared settings", repos::settings_ok(s, "SELECT,INSERT,UPDATE,DELETE").await.unwrap_or(false))];
     let off: Vec<&str> = f.iter().filter(|x| !x.1).map(|x| x.0).collect();
     if off.is_empty() { tracing::info!("all features enabled (API level {API_LEVEL})"); }
     else { tracing::warn!("disabled features: {} — {SETUP_HINT}", off.join(", ")); }
@@ -1102,7 +1127,7 @@ mod auth_tests {
         let res = app.oneshot(axum::http::Request::builder().uri("/health").body(axum::body::Body::empty()).unwrap()).await.unwrap();
         assert_eq!(res.status(), StatusCode::OK);
         let body = axum::body::to_bytes(res.into_body(), 1 << 16).await.unwrap();
-        assert!(String::from_utf8_lossy(&body).contains("\"api_level\":24"));
+        assert!(String::from_utf8_lossy(&body).contains("\"api_level\":25"));
     }
 
     /// GET /api/auth/me without device auth: owner, device_auth false, mode full.
@@ -1488,6 +1513,93 @@ mod auth_tests {
         assert_eq!(send(&app, "GET", &format!("/api/cars/{car}/places?days=0"), Some(key), None).await.0, StatusCode::BAD_REQUEST);
         assert_eq!(send(&app, "GET", "/api/cars/32000/places", Some(key), None).await.0, StatusCode::NOT_FOUND);
     }
+
+    /// api_level 25: repositionings (re-park at the same place) and places merged by alias, with the shared
+    /// thresholds in drivelens.settings. Restores the default thresholds at the end.
+    #[tokio::test]
+    async fn db_repositioning() {
+        let Ok(url) = std::env::var("DRIVELENS_TEST_DATABASE_URL") else { eprintln!("db_repositioning skipped: DRIVELENS_TEST_DATABASE_URL is not set"); return };
+        let db = test_db(&url).await;
+        let key = "test-owner-key-repos-0123456789abcdef";
+        let app = router(test_state(db.clone(), auth::AuthState::init(db.clone(), key, auth::OwnerKeyMode::Full).await));
+        assert_eq!(send(&app, "PUT", "/api/settings", Some(key), Some(serde_json::json!({"reposition": {"minutes": 10, "km": 1.0}}))).await.0, StatusCode::OK);
+        let car: i32 = sqlx::query_scalar("INSERT INTO public.cars (name, model) VALUES ('Repos Test Car', 'Y') RETURNING id::int4")
+            .fetch_one(&db).await.unwrap();
+        let mut addr = Vec::new();
+        for n in ["Repos Home", "Repos Home Lot", "Repos Office"] {
+            addr.push(sqlx::query_scalar::<_, i32>("INSERT INTO public.addresses (display_name, name, city) VALUES ($1, $1, 'Testville') RETURNING id")
+                .bind(n).fetch_one(&db).await.unwrap());
+        }
+        let (h, h2, o) = (addr[0], addr[1], addr[2]);
+        let pos: i32 = sqlx::query_scalar("INSERT INTO public.positions (date, latitude, longitude, battery_level, car_id)
+            VALUES ('2004-05-01 08:00:00', 0.0004, 0.0004, 80, $1) RETURNING id").bind(car).fetch_one(&db).await.unwrap();
+        let mut ids = Vec::new();
+        for (s, e, km, from, to) in [("2004-05-01 08:00:00", "2004-05-01 08:30:00", 10.0, h, o), ("2004-05-01 17:30:00", "2004-05-01 18:00:00", 10.0, o, h),
+                                     ("2004-05-01 18:05:00", "2004-05-01 18:07:00", 0.2, h, h2), ("2004-05-01 18:10:00", "2004-05-01 18:12:00", 0.1, h2, h2),
+                                     ("2004-05-02 08:00:00", "2004-05-02 08:30:00", 10.0, h2, o)] {
+            ids.push(sqlx::query_scalar::<_, i32>("INSERT INTO public.drives (start_date, end_date, distance, duration_min, car_id, start_address_id, end_address_id, start_position_id, end_position_id)
+                VALUES ($1::timestamp, $2::timestamp, $3, 30, $4, $5, $6, $7, $7) RETURNING id")
+                .bind(s).bind(e).bind(km).bind(car).bind(from).bind(to).bind(pos).fetch_one(&db).await.unwrap() as i64);
+        }
+        let flags = |v: &serde_json::Value| -> Vec<(i64, Option<i64>, Option<Vec<i64>>)> { let mut x: Vec<_> = v.as_array().unwrap().iter().map(|d| (d["id"].as_i64().unwrap(),
+            d["reposition_of"].as_i64(), d["repositions"].as_array().map(|a| a.iter().map(|i| i.as_i64().unwrap()).collect()))).collect(); x.sort(); x };
+        // different addresses: only the second re-park (same address, 3 min, 0.1 km) is a repositioning
+        let (_, d) = send(&app, "GET", &format!("/api/drives?car_id={car}"), Some(key), None).await;
+        assert_eq!(flags(&d), vec![(ids[0], None, None), (ids[1], None, None), (ids[2], None, Some(vec![ids[3]])), (ids[3], Some(ids[2]), None), (ids[4], None, None)], "{d}");
+        // same alias (case and spaces ignored): one place, both re-parks fold into the arrival at 18:00
+        for (a, n) in [(h, "Repos Garage"), (h2, " repos garage ")] {
+            assert_eq!(send(&app, "PUT", &format!("/api/addresses/{a}/alias"), Some(key), Some(serde_json::json!({"name": n}))).await.0, StatusCode::OK);
+        }
+        let (_, d) = send(&app, "GET", &format!("/api/drives?car_id={car}"), Some(key), None).await;
+        assert_eq!(flags(&d), vec![(ids[0], None, None), (ids[1], None, Some(vec![ids[2], ids[3]])), (ids[2], Some(ids[1]), None), (ids[3], Some(ids[1]), None), (ids[4], None, None)], "{d}");
+        let (_, v) = send(&app, "GET", &format!("/api/cars/{car}/places"), Some(key), None).await;
+        let row = |p: &serde_json::Value| (p["address_ids"].as_array().unwrap().iter().map(|i| i.as_i64().unwrap() as i32).collect::<Vec<_>>(),
+            p["arrivals"].as_i64().unwrap(), p["stay_min"].as_i64().unwrap());
+        // garage: one arrival 18:00 → 08:00 (840 min); office: 08:30 → 17:30 (540), the last arrival has no next drive
+        assert_eq!(v["places"].as_array().unwrap().iter().map(row).collect::<Vec<_>>(), vec![(vec![o], 2, 540), (vec![h, h2], 1, 840)], "{v}");
+        let (_, v) = send(&app, "GET", &format!("/api/cars/{car}/places?address_id={h2}"), Some(key), None).await;
+        assert_eq!((v["total"].as_i64(), v["places"][0]["address_ids"].as_array().map(Vec::len)), (Some(1), Some(2)), "{v}");
+        let (_, d) = send(&app, "GET", &format!("/api/drives?car_id={car}&address_ids={h},{h2}"), Some(key), None).await;
+        assert_eq!(d.as_array().map(Vec::len), Some(5), "{d}");
+        let (_, d) = send(&app, "GET", &format!("/api/drives?car_id={car}&address_ids=x"), Some(key), None).await;
+        assert_eq!(d.as_array().map(Vec::len), Some(0), "{d}");
+        // counts skip repositionings, distance keeps them
+        let (_, m) = send(&app, "GET", &format!("/api/cars/{car}/months?tz=UTC"), Some(key), None).await;
+        assert_eq!((m[0]["drive_count"].as_i64(), m[0]["distance_km"].as_f64()), (Some(3), Some(30.3)), "{m}");
+        let (_, r) = send(&app, "GET", &format!("/api/cars/{car}/report?month=2004-05&tz=UTC"), Some(key), None).await;
+        assert_eq!((r["overview"]["drive_count"].as_i64(), r["overview"]["distance_km"].as_f64()), (Some(3), Some(30.3)), "{r}");
+        let (st, v) = send(&app, "GET", &format!("/api/cars/{car}/stats?tz=UTC"), Some(key), None).await;
+        assert_eq!((st, v["stats"]["drive_count"].as_i64()), (StatusCode::OK, Some(3)), "{v}");
+        let (st, v) = send(&app, "GET", &format!("/api/cars/{car}/trends?month=2004-05&tz=UTC"), Some(key), None).await;
+        assert_eq!((st, v["months"][11]["drive_count"].as_i64()), (StatusCode::OK, Some(3)), "{v}");
+        let (st, v) = send(&app, "GET", &format!("/api/cars/{car}/year-review?year=2004&tz=UTC"), Some(key), None).await;
+        assert_eq!((st, v["totals"]["drive_count"].as_i64()), (StatusCode::OK, Some(3)), "{v}");
+        // a journey over all five drives: 3 drives, 2 stops (the re-parks are not stops)
+        let (st, j) = send(&app, "POST", "/api/journeys", Some(key), Some(serde_json::json!({"name": "Repos trip", "drive_ids": ids}))).await;
+        assert_eq!(st, StatusCode::OK, "{j}");
+        assert_eq!((j["drives"].as_array().map(Vec::len), j["stops"].as_array().map(Vec::len)), (Some(5), Some(2)), "{j}");
+        let (_, l) = send(&app, "GET", &format!("/api/journeys?car_id={car}"), Some(key), None).await;
+        assert_eq!(l[0]["drive_count"].as_i64(), Some(3), "{l}");
+        assert_eq!(send(&app, "DELETE", &format!("/api/journeys/{}", j["id"]), Some(key), None).await.0, StatusCode::NO_CONTENT);
+        // settings: validation, off (0 min) → nothing folded
+        let (st, v) = send(&app, "GET", "/api/settings", Some(key), None).await;
+        assert_eq!((st, v["reposition"].clone(), v["available"].as_bool()), (StatusCode::OK, serde_json::json!({"minutes": 10, "km": 1.0}), Some(true)), "{v}");
+        for bad in [serde_json::json!({"minutes": 61, "km": 1.0}), serde_json::json!({"minutes": 5, "km": 0.05}), serde_json::json!({"minutes": 5, "km": 6})] {
+            assert_eq!(send(&app, "PUT", "/api/settings", Some(key), Some(serde_json::json!({"reposition": bad}))).await.0, StatusCode::BAD_REQUEST);
+        }
+        let (st, v) = send(&app, "PUT", "/api/settings", Some(key), Some(serde_json::json!({"reposition": {"minutes": 0, "km": 2.04}}))).await;
+        assert_eq!((st, v["reposition"].clone()), (StatusCode::OK, serde_json::json!({"minutes": 0, "km": 2.0})), "{v}");
+        let (_, d) = send(&app, "GET", &format!("/api/drives?car_id={car}"), Some(key), None).await;
+        assert!(flags(&d).iter().all(|f| f.1.is_none() && f.2.is_none()), "{d}");
+        let (_, v) = send(&app, "GET", &format!("/api/cars/{car}/places"), Some(key), None).await;
+        assert_eq!(v["places"][0]["arrivals"].as_i64(), Some(3), "{v}");
+        // threshold: 2 min is shorter than both 5 min / 3 min gaps
+        send(&app, "PUT", "/api/settings", Some(key), Some(serde_json::json!({"reposition": {"minutes": 2, "km": 1.0}}))).await;
+        let (_, d) = send(&app, "GET", &format!("/api/drives?car_id={car}"), Some(key), None).await;
+        assert!(flags(&d).iter().all(|f| f.1.is_none()), "{d}");
+        assert_eq!(send(&app, "PUT", "/api/settings", Some(key), Some(serde_json::json!({"reposition": {"minutes": 10, "km": 1.0}}))).await.0, StatusCode::OK);
+        for a in [h, h2] { send(&app, "DELETE", &format!("/api/addresses/{a}/alias"), Some(key), None).await; }
+    }
 }
 
 /// All routes. /api/* except /api/auth/pair go through the auth middleware (`route_layer` only wraps the routes
@@ -1511,6 +1623,7 @@ fn router(state: AppState) -> Router {
         .route("/cars/{id}/tpms-history", get(summary::tpms_history))
         .route("/cars/{id}/timeline", get(timeline::timeline))
         .route("/cars/{id}/places", get(places::places))
+        .route("/settings", get(repos::get).put(repos::put))
         .route("/charges", get(charges_route))
         .route("/charges/{id}", get(get_charge))
         .route("/charges/{id}/cost", put(put_cost).delete(delete_cost))

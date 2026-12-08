@@ -91,15 +91,17 @@ pub struct JourneyRow {
     drive_count: i64, distance_km: Option<f64>, duration_min: Option<i64>, energy_kwh: Option<f64>,
 }
 
-/// `al`: alias relation from `alias_table`.
-fn journey_list_sql(filter: &str, al: &str) -> String {
+/// `al`: alias relation from `alias_table`; `rp`: repositioning relation from `repos::rp` (`drive_count` leaves
+/// repositionings out; distance, time and energy include them).
+fn journey_list_sql(filter: &str, al: &str, rp: &str) -> String {
     format!(r#"
       WITH s AS (
-        SELECT jd.journey_id, count(*) AS drive_count, round(sum(d.distance)::numeric, 1)::float8 AS distance_km, sum(d.duration_min)::int8 AS duration_min,
+        SELECT jd.journey_id, count(*) FILTER (WHERE NOT COALESCE(rp.repos, false)) AS drive_count, round(sum(d.distance)::numeric, 1)::float8 AS distance_km, sum(d.duration_min)::int8 AS duration_min,
                round(sum((d.start_rated_range_km - d.end_rated_range_km) * c.efficiency)::numeric, 1)::float8 AS energy_kwh,
                min(d.start_date) AS s0, max(d.end_date) AS s1,
                (array_agg(d.id ORDER BY d.start_date))[1] AS first_id, (array_agg(d.id ORDER BY d.start_date DESC))[1] AS last_id
         FROM drivelens.journey_drives jd JOIN drives d ON d.id = jd.drive_id JOIN cars c ON c.id = d.car_id
+        LEFT JOIN {rp} rp ON rp.id = d.id
         GROUP BY jd.journey_id)
       SELECT j.id::int8 AS id, j.car_id::int8 AS car_id, j.name, j.note,
         to_char(s.s0, '{TS}') AS start_date, to_char(s.s1, '{TS}') AS end_date,
@@ -135,7 +137,7 @@ pub async fn list(State(s): State<AppState>, Query(q): Query<ListParams>) -> Res
             OR COALESCE(eal.name, ge.name, CONCAT_WS(', ', COALESCE(ea.name, NULLIF(CONCAT_WS(' ', ea.road, ea.house_number), '')), ea.city)) ILIKE $4 ESCAPE '!'
           )))");
     let pat = q.search_pattern();
-    let rows = sqlx::query_as::<_, JourneyRow>(&format!("{} LIMIT $2 OFFSET $3", journey_list_sql(&filter, al)))
+    let rows = sqlx::query_as::<_, JourneyRow>(&format!("{} LIMIT $2 OFFSET $3", journey_list_sql(&filter, al, &crate::repos::rp(&s, al).await?)))
         .bind(q.car_id).bind(q.limit()).bind(q.offset()).bind(pat).fetch_all(&s.db).await?;
     Ok(Json(rows).into_response())
 }
@@ -273,8 +275,9 @@ async fn detail(s: &AppState, id: i64) -> Result<Response, ApiError> {
         "SELECT id::int8, car_id::int8, name, note FROM drivelens.journeys WHERE id = $1").bind(id as i32).fetch_optional(&s.db).await?;
     let Some((id, car_id, name, note)) = j else { return Ok(err(StatusCode::NOT_FOUND, "journey not found")) };
     let al = alias_table(s).await?;
+    let rp = crate::repos::rp(s, al).await?;
     let drives = sqlx::query_as::<_, Drive>(&format!(
-        "{} WHERE d.id IN (SELECT drive_id FROM drivelens.journey_drives WHERE journey_id = $1) ORDER BY d.start_date", drive_select(true, al)))
+        "{} WHERE d.id IN (SELECT drive_id FROM drivelens.journey_drives WHERE journey_id = $1) ORDER BY d.start_date", drive_select(true, al, &rp)))
         .bind(id as i32).fetch_all(&s.db).await?;
     let (t0, t1) = (drives.first().map(|d| d.start_date.clone()), drives.last().map(|d| d.end_date.clone()));
     let costs = costs_ok(s).await?;
@@ -286,7 +289,7 @@ async fn detail(s: &AppState, id: i64) -> Result<Response, ApiError> {
         let cand = sqlx::query_as::<_, Drive>(&format!(
             "{} WHERE d.car_id = $1 AND d.start_date >= $2::timestamp - interval '24 hours' AND d.start_date <= $3::timestamp + interval '24 hours'
                AND d.end_date IS NOT NULL AND d.id NOT IN (SELECT drive_id FROM drivelens.journey_drives WHERE journey_id = $4)
-             ORDER BY d.start_date", drive_select(true, al)))
+             ORDER BY d.start_date", drive_select(true, al, &rp)))
             .bind(car_id).bind(a.trim_end_matches('Z')).bind(b.trim_end_matches('Z')).bind(id as i32).fetch_all(&s.db).await?;
         (ch, cand)
     } else { (vec![], vec![]) };
@@ -316,7 +319,9 @@ async fn detail(s: &AppState, id: i64) -> Result<Response, ApiError> {
     sm.efficiency_wh_km = (sm.distance_km > 0.0).then(|| r1(sm.energy_used_kwh * 1000.0 / sm.distance_km));
     sm.distance_km = r1(sm.distance_km); sm.energy_used_kwh = r1(sm.energy_used_kwh); sm.charged_kwh = r1(sm.charged_kwh);
 
-    let stops = drives.windows(2).map(|w| {
+    // a repositioning is not a stop: stops run between the drives that are not repositionings (api_level 25)
+    let main: Vec<&Drive> = drives.iter().filter(|d| d.reposition_of.is_none()).collect();
+    let stops = main.windows(2).map(|w| {
         let (a, b) = (epoch(&w[0].end_date), epoch(&w[1].start_date));
         let ch: Vec<&ChargeSummary> = charges.iter().filter(|c| { let t = epoch(&c.start_date); t >= a - 120 && t <= b }).collect();
         Stop { after_drive_id: w[0].id, before_drive_id: w[1].id, start_date: w[0].end_date.clone(), end_date: w[1].start_date.clone(),
@@ -349,7 +354,7 @@ pub async fn suggestions(State(s): State<AppState>, Query(q): Query<SuggestParam
     let car = match q.car_id { Some(c) => c, None => sqlx::query_scalar::<_, i32>("SELECT id::int4 FROM cars ORDER BY display_priority, id LIMIT 1")
         .fetch_optional(&s.db).await?.map(i64::from).unwrap_or(0) };
     let mut drives = sqlx::query_as::<_, Drive>(&format!(
-        "{} WHERE d.car_id = $1 AND d.end_date IS NOT NULL ORDER BY d.start_date DESC LIMIT 400", drive_select(true, alias_table(&s).await?)))
+        "{} WHERE d.car_id = $1 AND d.end_date IS NOT NULL ORDER BY d.start_date DESC LIMIT 400", { let al = alias_table(&s).await?; drive_select(true, al, &crate::repos::rp(&s, al).await?) }))
         .bind(car).fetch_all(&s.db).await?;
     drives.reverse();
     let dismissed: std::collections::HashSet<i64> = if dismiss_ok(&s).await? {
@@ -481,13 +486,13 @@ mod tests {
     }
     #[test]
     fn list_sql_supports_place_search_param() {
-        let sql = journey_list_sql("($1::int8 IS NULL OR j.car_id = $1) AND ($4::text IS NULL OR j.name ILIKE $4 ESCAPE '!')", "drivelens.address_aliases");
+        let sql = journey_list_sql("($1::int8 IS NULL OR j.car_id = $1) AND ($4::text IS NULL OR j.name ILIKE $4 ESCAPE '!')", "drivelens.address_aliases", "rpx");
         assert!(sql.contains("ILIKE $4 ESCAPE '!'"));
         assert!(sql.contains("LIMIT") == false); // LIMIT is added by list()
         assert!(sql.contains("LEFT JOIN drivelens.address_aliases al"));
         // without a readable alias table the stand-in is joined instead (X-1)
-        assert!(!journey_list_sql("true", NO_ALIASES).contains("drivelens.address_aliases"));
-        let p = ListParams { car_id: None, limit: None, offset: None, id: None, before: None, paged: None, address_id: None, q: Some("箱根".into()) };
+        assert!(!journey_list_sql("true", NO_ALIASES, "rpx").contains("drivelens.address_aliases"));
+        let p = ListParams { car_id: None, limit: None, offset: None, id: None, before: None, paged: None, address_id: None, address_ids: None, q: Some("箱根".into()) };
         assert_eq!(p.search_pattern().as_deref(), Some(ilike_pattern("箱根").as_str()));
     }
 }

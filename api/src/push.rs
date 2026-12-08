@@ -348,7 +348,8 @@ async fn trips(s: &AppState, v: &Vapid) -> anyhow::Result<()> {
         for id in &fresh {
             if !subs.is_empty() {
                 if let Some(t) = trip_row(s, *id).await? {
-                    if t.ended_recently && t.distance_km.unwrap_or(0.0) >= 0.1 {
+                    // a repositioning (re-park at the same place, api_level 25) gets no trip summary
+                    if t.ended_recently && t.distance_km.unwrap_or(0.0) >= 0.1 && !crate::repos::is_repos(s, *id).await {
                         for sub in subs.iter().filter(|x| x.car_ids.as_ref().map_or(true, |c| c.is_empty() || c.contains(&(t.car_id as i32)))) {
                             send(s, v, sub, &trip_message(&t, &sub.locale, multi), TTL_TRIP).await;
                         }
@@ -501,10 +502,12 @@ async fn monthly(s: &AppState, v: &Vapid) -> anyhow::Result<()> {
             .bind(id).fetch_optional(&s.db).await? else { continue };
         // mark first: a failing push service must not cause a reminder every minute
         sqlx::query("UPDATE drivelens.push_subscriptions SET last_monthly = $2 WHERE id = $1").bind(id).bind(&month).execute(&s.db).await?;
-        let (km, n): (Option<f64>, i64) = sqlx::query_as(
-            "SELECT sum(distance)::float8, count(*)::int8 FROM drives
-              WHERE to_char((start_date AT TIME ZONE 'UTC') AT TIME ZONE $1, 'YYYY-MM') = $2 AND end_date IS NOT NULL
-                AND ($3::int4[] IS NULL OR cardinality($3::int4[]) = 0 OR car_id = ANY($3::int4[]))")
+        // drive count without repositionings (api_level 25), as the report
+        let rp = crate::repos::rp(s, crate::alias_table(s).await.map_err(|e| e.0)?).await.map_err(|e| e.0)?;
+        let (km, n): (Option<f64>, i64) = sqlx::query_as(&format!(
+            "SELECT sum(d.distance)::float8, (count(*) FILTER (WHERE NOT COALESCE(rp.repos, false)))::int8 FROM drives d LEFT JOIN {rp} rp ON rp.id = d.id
+              WHERE to_char((d.start_date AT TIME ZONE 'UTC') AT TIME ZONE $1, 'YYYY-MM') = $2 AND d.end_date IS NOT NULL
+                AND ($3::int4[] IS NULL OR cardinality($3::int4[]) = 0 OR d.car_id = ANY($3::int4[]))"))
             .bind(&sub.tz).bind(&month).bind(&sub.car_ids).fetch_one(&s.db).await?;
         if n == 0 { continue; }   // nothing driven: no "your report is ready" for an empty report
         send(s, v, &sub, &monthly_message(&month, &sub.locale, km, n), TTL_MONTHLY).await;
