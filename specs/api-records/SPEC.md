@@ -97,6 +97,8 @@ session. TeslaMate's tables are never modified; the overlay data lives in the se
 - **REC-032** When an `id` query parameter is sent, the system SHALL ignore it (it is not deserialized from the query string). (src: api/src/main.rs ListParams)
 - **REC-033** When `GET /api/drives` receives a `q` query parameter, the system SHALL trim it, ignore it when empty, truncate it to 100 Unicode scalars, escape `!` `%` `_` for `ILIKE … ESCAPE '!'`, and return only drives whose start or end display name (same expression as REC-003) matches case-insensitively as a substring. The filter SHALL combine with `car_id`, `before`/`paged` and `limit`/`offset`. (src: api/src/main.rs `list_drives` / `ilike_pattern` / `ListParams::search_pattern`; test: api/src/main.rs search_tests::search_pattern_trims_empty_and_caps, search_tests::ilike_pattern_wraps_and_escapes; issue #18)
 - **REC-034** When `GET /api/drives` receives `address_id` (API level 24), the system SHALL return only drives whose `start_address_id` or `end_address_id` is that address. The filter SHALL combine with the other parameters. (src: api/src/main.rs `list_drives`, `ListParams`; test: api/src/main.rs auth_tests::db_places)
+- **REC-035** When `GET /api/drives` receives `address_ids=<id>,<id>…` (API level 25, a merged place), the system SHALL return only drives that start or end at any of them (at most 200 ids; ids that are not int4 numbers are dropped, and a list with none left matches nothing). (src: api/src/main.rs `list_drives`, `ListParams::address_list`; test: api/src/main.rs auth_tests::db_repositioning)
+- **REC-036** Each drive (list, single drive, journey detail and candidates, suggestions) SHALL carry `reposition_of` — the parent drive id when the drive is a repositioning (api-insights INS-231, INS-232), else `null` — and `repositions` — the ids of the repositionings folded into it, oldest first, or `null`. (src: api/src/main.rs `Drive`, `drive_select`; test: api/src/main.rs auth_tests::db_repositioning)
 
 ### 3.4 Single drive and drive path
 
@@ -110,6 +112,7 @@ session. TeslaMate's tables are never modified; the overlay data lives in the se
 - **REC-050** When `GET /api/charges` is called, the system SHALL return only charging sessions whose `end_date` is set, ordered by `start_date` descending, then `id` descending, with the same `car_id`, `limit`, `offset`, `before` and `paged` semantics as REC-021…REC-028. (src: api/src/main.rs:317-321, 371-383)
 - **REC-051** When a charging session is returned, the system SHALL include `id`, `car_id`, `start_date`, `end_date`, `address` (REC-003), `geofence` (geofence name or null), `address_id`, `alias`, `latitude` / `longitude` (of the session's position), `charge_energy_added`, `charge_energy_used`, `cost`, `currency`, `cost_source`, `cost_note`, `teslamate_cost`, `default_currency`, `start_battery_level`, `end_battery_level`, `duration_min`, `outside_temp_avg`. (src: api/src/main.rs:133-162, 281-296)
 - **REC-052** When `GET /api/charges` receives `address_id` (API level 24), the system SHALL return only sessions whose `address_id` is that address, combined with the other parameters. (src: api/src/main.rs `list_charges`, `ListParams`; test: api/src/main.rs auth_tests::db_places)
+- **REC-053** When `GET /api/charges` receives `address_ids` (API level 25), the system SHALL return only sessions at any of those addresses, with the parsing rules of REC-035. (src: api/src/main.rs `list_charges`)
 
 ### 3.6 Effective cost and currency
 
@@ -137,6 +140,7 @@ session. TeslaMate's tables are never modified; the overlay data lives in the se
 - **REC-083** When `tz` is omitted, the system SHALL use `UTC`. (src: api/src/main.rs:330)
 - **REC-084** When `tz` is not a time zone PostgreSQL recognises, the system SHALL respond HTTP 400 with `{"error": "unknown tz"}`. (src: api/src/main.rs:343)
 - **REC-085** When the car does not exist or has no completed records, the system SHALL return an empty array with HTTP 200. (src: api/src/main.rs:329-345)
+- **REC-086** Since API level 25, `drive_count` SHALL leave out repositionings (api-insights INS-231); `distance_km` and `duration_min` SHALL include them. The Home stats (`/api/cars/{id}/stats` `drive_count`, total and this month) SHALL count the same way. (src: api/src/main.rs `car_months`; src: api/src/summary.rs `load_stats`; test: api/src/main.rs auth_tests::db_repositioning)
 
 ### 3.9 Place aliases
 

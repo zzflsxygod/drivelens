@@ -262,6 +262,7 @@ Mock endpoints (`app/src/demo/server.ts:424-491`, `508-532`). Every request is a
 
 ### Frequent places mock (api_level ≥ 24)
 - **DEMO-170** When `/api/cars/{id}/places` is requested, the mock SHALL answer the same shape, validation and counting rules as the API (INS-221 – INS-226) from the demo drives and sessions, with demo aliases applied. `/api/drives` and `/api/charges` SHALL honour `address_id` (REC-034, REC-052). (src: app/src/demo/server.ts `places`, `handle`)
+- **DEMO-171** The demo dataset SHALL include re-parks: on some weekday evenings (and the last two days) the car moves about 0.2 km from the home address to a fictional second address inside the home geofence a few minutes after arriving. The mock SHALL apply the API's re-parking rules (INS-230 – INS-238, REC-035, REC-036, REC-086) to drives, places, counts and journeys, and SHALL answer `GET/PUT /api/settings` from the demo state (`drivelens-demo-state`). (src: app/src/demo/gen.ts `repark`; src: app/src/demo/server.ts `repos`, `places`, `settings`)
 
 ## 4. Key design decisions
 - **D-1 Mock at the `fetch` layer.** The demo uses its own API address, so `api()`, the version check and every screen run their normal code. (comment: app/src/demo.ts:2-5; comment: app/src/demo/server.ts:2-3) Confirmed: The `.invalid` top-level domain was chosen because it is reserved (RFC 2606 / RFC 6761) and never resolves, so a request that bypassed the wrapper could not reach anyone.
