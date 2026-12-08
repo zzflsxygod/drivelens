@@ -280,7 +280,7 @@ API 读取的可选变量（`DRIVELENS_CORS_ORIGINS`、`DRIVELENS_OWNER_KEY_MODE
 
 ```bash
 cd teslamate
-TAG=v1.6.0   # 换成 Releases 里的最新标签名（带开头的 v）
+TAG=v1.7.0   # 换成 Releases 里的最新标签名（带开头的 v）
 git clone --depth 1 --branch "$TAG" https://github.com/zzflsxygod/drivelens.git drivelens-src
 docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD/drivelens-src/app:/app" -w /app node:22 \
   sh -c "npm ci && npm run build:web"
@@ -355,7 +355,7 @@ docker compose -f docker-compose.yml -f docker-compose.drivelens.yml up -d drive
 
 ```bash
 cd teslamate
-TAG=v1.6.0   # 新版本的标签名（带开头的 v）
+TAG=v1.7.0   # 新版本的标签名（带开头的 v）
 rm -rf drivelens-src
 git clone --depth 1 --branch "$TAG" https://github.com/zzflsxygod/drivelens.git drivelens-src
 docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD/drivelens-src/app:/app" -w /app node:22 \
