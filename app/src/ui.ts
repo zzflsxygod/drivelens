@@ -111,8 +111,9 @@ export function popMenu(anchor: HTMLElement, items: MenuItem[], onPick: (v: stri
   if (openMenu) { const wasMine = anchor.classList.contains("open"); openMenu(); if (wasMine) return; }
   const m = document.createElement("div");
   m.className = "tb-menu"; m.setAttribute("role", "menu");
+  const radio = items.some(i => i.active !== undefined);   // a choice list; otherwise plain actions
   m.innerHTML = (title ? `<div class="tb-menu-t">${escH(title)}</div>` : "") + items.map(i =>
-    `<button role="menuitemradio" aria-checked="${!!i.active}" data-v="${escH(i.value)}" class="${i.active ? "on" : ""}"><span>${escH(i.label)}${i.sub ? `<small>${escH(i.sub)}</small>` : ""}</span><i>${i.active ? ICON.check : ""}</i></button>`).join("");
+    `<button ${radio ? `role="menuitemradio" aria-checked="${!!i.active}"` : `role="menuitem"`} data-v="${escH(i.value)}" class="${i.active ? "on" : ""}"><span>${escH(i.label)}${i.sub ? `<small>${escH(i.sub)}</small>` : ""}</span><i>${i.active ? ICON.check : ""}</i></button>`).join("");
   document.body.appendChild(m);
   anchor.classList.add("open"); anchor.setAttribute("aria-expanded", "true");
   const close = () => { stopTrack(); m.remove(); anchor.classList.remove("open"); anchor.setAttribute("aria-expanded", "false"); document.removeEventListener("pointerdown", outside, true); document.removeEventListener("keydown", key); openMenu = null; };

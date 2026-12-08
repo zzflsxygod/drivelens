@@ -197,7 +197,7 @@ async function fetchCars() {
 }
 let carList: Car[] = [];
 const carPill = document.getElementById("carpill") as HTMLButtonElement;
-const carName = (c: Car) => c.name || c.marketing_name || `Car ${c.id}`;
+const carName = (c: Pick<Car, "id" | "name" | "marketing_name">) => c.name || c.marketing_name || `Car ${c.id}`;
 const carSub = (c: Car) => { const m = c.marketing_name || (c.model ? `Model ${c.model}` : ""); return m && m !== carName(c) ? m : ""; };
 function syncCarPill() {
   const c = carList.find(x => String(x.id) === carSel.value) ?? carList[0];
@@ -350,7 +350,7 @@ async function showCharge(id: number, back: () => void = () => showCharges(true)
           ${c.cost != null && c.charge_energy_added ? `<span class="muted unit">${t("common.unitPrice", { p: fmtMoney(c.cost / c.charge_energy_added, c.currency, true) })}</span>` : ""}
           ${c.cost_note ? `<span class="muted unit">${esc(c.cost_note)}</span>` : ""}</div>
         <div><small>${t("f.duration")}</small><b>${fmtDur(c.duration_min)}</b></div>
-        <div><small>${t("f.battery")}</small><b>${c.start_battery_level}% → ${c.end_battery_level}%</b></div>
+        <div><small>${t("f.battery")}</small><b>${c.start_battery_level ?? "—"}% → ${c.end_battery_level ?? "—"}%</b></div>
         <div><small>${t("charge.temp")}</small><b>${n(c.outside_temp_avg)} °C</b></div>
       </div>
       <h3>${t("charge.curve")}</h3>
@@ -777,8 +777,8 @@ function heroHTML(s: Status) {
   const withTpms = showTpmsTile(s);
   return `
     <div class="row"><div>
-      <div class="car-name">${esc(c.name || `Car ${c.id}`)}</div>
-      <div class="muted">${esc(model)}${extras ? ` · ${esc(extras)}` : ""}</div>
+      <div class="car-name">${esc(carName(c))}</div>
+      <div class="muted">${esc([model === carName(c) ? "" : model, extras].filter(Boolean).join(" · "))}</div>
     </div><button class="icon-btn" data-refresh title="${t("common.refresh")}">⟳</button></div>
     ${lacks("timeline")
       ? `<div class="badge ${stCls}">${stLabel}${s.state?.since ? t("hero.since", { t: ago(s.state.since) }) : ""}</div>`
@@ -1240,7 +1240,7 @@ initNotificationClicks((v, car) => {
 });
 // a later reload must not reopen the notification target (but keep it while the first service-worker install may still reload the page)
 if (qp.get("from") === "push" && navigator.serviceWorker?.controller) history.replaceState(null, "", location.pathname);
-const startServer = () => checkServer().then(i => initDeviceAuth(i.level ?? 0));
+const startServer = () => { lastCheck = Date.now(); return checkServer().then(i => initDeviceAuth(i.level ?? 0)); };
 if (!loadSettings().apiUrl) {
   const notice = sessionStorage.getItem(LEFT_NOTICE) ?? ""; sessionStorage.removeItem(LEFT_NOTICE);
   showSetupWizard(view, () => { void startServer(); loadCars(); showHome(); }, notice);

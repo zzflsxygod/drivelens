@@ -136,17 +136,16 @@ export async function forgetServer() {
   for (const k of ["tokenKind", "deviceId", "deviceScope"] as const) delete s[k];
   saveSettings({ ...s, apiUrl: "", token: "" });
   setMe(null);
-  // then the browser's push subscription (the server already dropped it with the device)
+  // then the browser's push subscription (signOut() already unsubscribed on the server; after a revoke the server dropped it with the device)
   await Promise.race([disablePush().catch(() => {}), new Promise(r => setTimeout(r, 1500))]);
 }
 /** Sign out of this device. Device token: revoke it on the server first (best effort). Owner key: local only. Demo: leave the demo. */
 export async function signOut() {
   if (isDemo()) { exitDemo(); return; }
   leaving = true;
-  if (loadSettings().tokenKind === "device") {
-    await disablePush().catch(() => {});   // while the token still works
-    await revokeDevice("current").catch(() => {});
-  }
+  // push first, while the token still works: an owner-key connection has no device row that would take the subscription with it
+  await Promise.race([disablePush().catch(() => {}), new Promise(r => setTimeout(r, 3000))]);
+  if (loadSettings().tokenKind === "device") await revokeDevice("current").catch(() => {});
   await forgetServer();
 }
 
