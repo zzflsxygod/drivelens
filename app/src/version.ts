@@ -13,11 +13,13 @@ export type Feature = keyof typeof FEATURE_LEVEL;
 const LEVEL_VERSION: Record<number, string> = { 3: "0.3.1", 4: "0.3.2", 5: "0.4.0", 6: "0.5.0", 7: "0.5.1", 8: "0.6.0", 9: "0.6.1", 10: "0.6.2", 11: "0.7.0", 12: "0.9.0", 13: "0.12.0", 14: "0.13.0", 15: "0.14.0", 16: "0.15.0", 17: "0.16.0", 18: "0.16.0", 19: "0.16.0", 20: "0.16.0", 21: "0.16.0", 22: "0.17.0", 23: "0.18.0", 24: "0.18.0", 25: "0.19.0", 26: "0.20.0" };
 
 export interface ServerInfo { state: "ok" | "legacy" | "unreachable" | "unknown"; version: string | null; level: number | null;
-  /** api_level 26: the MCP endpoint is on (DRIVELENS_MCP=on); null = not reported */
+  /** api_level 26: the MCP endpoint is on (switched in Settings › Connect AI assistant); null = not reported */
   mcp?: boolean | null }
 let info: ServerInfo = { state: "unknown", version: null, level: null };
 const listeners: (() => void)[] = [];
 export const serverInfo = () => info;
+/** After the Settings switch changes the server's MCP state (no need to re-fetch /health). */
+export const setServerMcp = (on: boolean) => { info = { ...info, mcp: on }; };
 export const onServerInfo = (f: () => void) => { listeners.push(f); };
 
 /** Servers before v0.5.1 answer plain "ok": treated as v0.5.0 (level 6). Older ones still 404 on newer endpoints, handled where called. */

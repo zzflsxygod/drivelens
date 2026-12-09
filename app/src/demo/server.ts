@@ -19,7 +19,9 @@ const KINDS: Kind[] = ["home", "supercharger", "other"];
 interface State { day: string; aliases: Record<number, { name: string; at: number }>; categories: Record<number, { category: Kind; at: number }>; costs: Record<number, { amount: number; currency: string; note: string | null } | null>;
   journeys: { id: number; name: string; note: string | null; drive_ids: number[]; cover: string | null; cover_at: number | null }[]; nextJ: number; dismissed: number[];
   /** shared re-park thresholds (api_level 25, GET/PUT /api/settings); absent = defaults */
-  reposition?: { minutes: number; km: number } }
+  reposition?: { minutes: number; km: number };
+  /** MCP switch (api_level 26, PUT /api/settings `mcp`); absent = on, so the demo shows the whole card */
+  mcp?: boolean }
 const SKEY = "drivelens-demo-state";
 let db: DB; let st: State;
 const tokyoDay = (ms: number) => new Date(ms + 9 * 3600e3).toISOString().slice(0, 10);
@@ -165,13 +167,14 @@ const ok = (body: unknown): Res => ({ status: 200, body });
 const err = (status: number, error: string): Res => ({ status, body: { error } });
 
 /** /health: public shape. /api/health: the authenticated shape of health_full() in api/src/main.rs (database + feature flags). */
+const mcpOn = () => st?.mcp !== false;
 function health() {
-  // api_level 26: the demo server pretends DRIVELENS_MCP=on, so Settings › Connect AI assistant can be tried
-  return { status: "ok", version: DEMO_SERVER_VERSION, api_level: DEMO_API_LEVEL, ...(DEMO_API_LEVEL >= 26 ? { mcp: true } : {}) };
+  // api_level 26: MCP is on unless switched off in Settings › Connect AI assistant (kept in the demo state)
+  return { status: "ok", version: DEMO_SERVER_VERSION, api_level: DEMO_API_LEVEL, ...(DEMO_API_LEVEL >= 26 ? { mcp: mcpOn() } : {}) };
 }
 function healthFull() {
   // web_push stays false: /api/push/* is not mocked (notifications are simulated in the app, see notify.ts)
-  return { ...health(), database: true, manual_costs: true, journeys: true, suggestion_dismissal: true, journey_cover: true, weather: true, web_push: false, ...(DEMO_API_LEVEL >= 26 ? { mcp_oauth: true } : {}) };
+  return { ...health(), database: true, manual_costs: true, journeys: true, suggestion_dismissal: true, journey_cover: true, weather: true, web_push: false, ...(DEMO_API_LEVEL >= 26 ? { mcp_oauth: mcpOn() } : {}) };
 }
 const cars = () => [{ id: DEMO_CAR_ID, name: db.car.name, model: db.car.model, marketing_name: db.car.marketing_name, vin: db.car.vin, efficiency: db.car.efficiency }];
 
@@ -977,9 +980,10 @@ function places(q: URLSearchParams) {
     charges: x.charges, energy_kwh: r1(x.kwh), first_visit: TS(x.first), last_visit: TS(x.last) })) });
 }
 
-/** GET/PUT /api/settings (api_level 25): shared re-park thresholds, kept in the demo state */
+/** GET/PUT /api/settings (api_level 25): shared re-park thresholds, kept in the demo state; `mcp` switch since 26 */
 function settings(M: string, B: Record<string, unknown>): Res {
-  const body = () => ({ reposition: reposCfg(), available: true, defaults: { reposition: REPOS_DEFAULT } });
+  const body = () => ({ reposition: reposCfg(), available: true, ...(DEMO_API_LEVEL >= 26 ? { mcp: { enabled: mcpOn(), locked: false } } : {}),
+    defaults: { reposition: REPOS_DEFAULT } });
   if (M === "GET") return ok(body());
   if (M === "PUT") {
     const r = B.reposition as { minutes?: unknown; km?: unknown } | undefined;
@@ -988,6 +992,11 @@ function settings(M: string, B: Record<string, unknown>): Res {
       if (!Number.isInteger(minutes) || minutes < 0 || minutes > 60) return err(400, "reposition.minutes must be 0-60");
       if (!Number.isFinite(km) || km < 0.1 || km > 5) return err(400, "reposition.km must be 0.1-5");
       st.reposition = { minutes, km: r1(km) }; commit();
+    }
+    const m = B.mcp as { enabled?: unknown } | undefined;
+    if (m != null && DEMO_API_LEVEL >= 26) {
+      if (typeof m.enabled !== "boolean") return err(400, "mcp.enabled must be a boolean");
+      st.mcp = m.enabled; commit();
     }
     return ok(body());
   }
