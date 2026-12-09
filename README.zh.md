@@ -42,7 +42,7 @@ DriveLens 是 [TeslaMate](https://github.com/teslamate-org/teslamate) 的第三�
 - **自定义名称和费用：** 给地点改名，手动录入充电费用（任意币种）
 - **地点搜索：** 按地点或旅程名称筛选行程和旅程
 - **胎压：** 首页在车辆近期行程有上报时显示胎压；低于你设定的阈值会提示；点卡片可看 7 / 30 / 90 天历史
-- **AI 助手（MCP）：** 让 Claude、ChatGPT 等 MCP 客户端以只读方式回答关于行程、充电和电池的问题，支持 OAuth 或只读令牌；默认关闭（`DRIVELENS_MCP=on`），不提供 GPS 轨迹和坐标
+- **AI 助手（MCP）：** 让 Claude、ChatGPT 等 MCP 客户端以只读方式回答关于行程、充电和电池的问题，支持 OAuth 或只读令牌；默认关闭，在设置里开启，不提供 GPS 轨迹和坐标
 - 中文 / English / 日本語 · 浅色和深色主题 · 演示模式
 
 ## 工作方式
