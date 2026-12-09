@@ -28,6 +28,11 @@ services:
       # manages devices (/api/auth/*) and is not even checked after too many failures. See docs/install.md → Devices.
       # Same as CORS: set DRIVELENS_OWNER_KEY_MODE in `.env`, uncomment, then recreate the container (do not leave empty).
       # - DRIVELENS_OWNER_KEY_MODE=${DRIVELENS_OWNER_KEY_MODE}
+      # Optional (v0.20.0+): read-only MCP server for AI assistants (Claude, ChatGPT …) at https://your-domain/mcp,
+      # off by default. Set DRIVELENS_MCP=on in `.env`, uncomment, recreate the container. See docs/install.md → AI assistants.
+      # DRIVELENS_TZ: time zone for dates in MCP tools (default UTC); DRIVELENS_PUBLIC_URL only behind a host-rewriting proxy.
+      # - DRIVELENS_MCP=${DRIVELENS_MCP}
+      # - DRIVELENS_TZ=${TZ}
     # cloudflared in this compose project (service below) → you can remove `ports`, nothing is published
     # cloudflared or `tailscale serve` on the host → keep this loopback-only port (never publish 8080 publicly)
     ports:
