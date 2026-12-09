@@ -91,7 +91,8 @@ flowchart LR
 | 18 | [app-demo](app-demo/SPEC.md) | DEMO | Demo mode: fixed fictional dataset, in-browser mock API, request interception, separate storage keys | `demo.ts`, `demo/*` | 76 | 10 | 5 |
 | 19 | [app-platforms](app-platforms/SPEC.md) | PLAT | PWA (service worker, manifest, install, update) and Tauri shells (CSP, Android bridge) | `pwa.ts`, `platform.ts`, `vite.config.ts`, `src-tauri/**` | 52 | 5 | 2 |
 | 20 | [ops-delivery](ops-delivery/SPEC.md) | OPS | Docker image, compose, CI, release scripts, license checks, test fixtures | `api/Dockerfile`, `deploy/`, `.github/`, `scripts/`, `testdata/` | 59 | 9 | 6 |
-| | **Total** | | | | **1224** | **161** | **84** |
+| 21 | [api-mcp](api-mcp/SPEC.md) | MCP | Optional MCP server (`/mcp`, off unless `DRIVELENS_MCP=on`): read-only tools over the existing handlers with coordinates removed, and the small OAuth server that turns a read-only pairing code into a revocable device | `api/src/mcp.rs`, `api/src/oauth.rs` | 34 | 1 | 2 |
+| | **Total** | | | | **1258** | **162** | **86** |
 
 Module boundaries on the app side are **logical, not file boundaries**. `app/src/main.ts` holds code for `app-shell`, `app-home`, `app-records`, `app-insights` and `app-notifications`. Each spec names the functions it covers.
 
@@ -202,6 +203,7 @@ The app modules depend on each other in both directions in several places: app-s
 | app-records | api-records | `/api/drives*`, `/api/charges*`, `/api/cars/{id}/months`, `/api/addresses/*` |
 | app-journeys | api-journeys, api-records | `/api/journeys*`, `GET /api/drives` |
 | app-insights | api-insights | `GET /api/cars/{id}/report`, `/trends`, `/footprint`, `/battery`, `/timeline`, `/places`, `GET /api/drives`, `GET /api/charges` |
+| app-connection | api-mcp | `GET /health` `mcp` flag (the app only shows the MCP URL and makes read pairing codes; AI clients, not the app, call `/mcp` and `/oauth/*`) |
 | app-notifications | api-push | `/api/push/key`, `/subscription`, `/subscription/status`, `/unsubscribe`, `/test` |
 | app-demo | (all of the above, mocked in the browser) | every endpoint the app calls; `GET /api/cars/{id}/summary` and `/api/push/*` are not mocked (see app-demo CB-1) |
 
@@ -239,6 +241,8 @@ The server reports one integer `api_level` on `/health`. The app turns individua
 | 22 | unreleased (LEVEL_VERSION says 0.17.0) | per-place charging category override (`/api/addresses/categories`, `/api/addresses/{id}/category`, charge detail `category` / `charge_kind`; issue #84) | `placeCategory` |
 | 23 | unreleased (LEVEL_VERSION says 0.18.0) | day timeline (`/api/cars/{id}/timeline`: drive / charge / awake / asleep / offline segments of one local day) | `timeline` |
 | 24 | unreleased (LEVEL_VERSION says 0.18.0) | frequent places (`/api/cars/{id}/places`: arrivals, stay time and charges per address) + `address_id` filter on `/api/drives` and `/api/charges` | `places` |
+| 25 | v0.19.0 | re-parks folded into visits, places merged by name / geofence (`address_ids`, `/api/settings`) | `reposition` |
+| 26 | unreleased (LEVEL_VERSION says 0.20.0) | MCP server for AI assistants (`/health` `mcp`, `/mcp`, OAuth routes; issue #119) | `mcp` |
 
 `tmHealth` is declared but no app code reads it; the app detects the TeslaMate method from the `tm` field of `/battery` (see app-insights). (src: app/src/version.ts:10)
 
@@ -248,7 +252,7 @@ Every optional `drivelens` table is checked at runtime. A missing or unwritable 
 
 ### 5.3 Authentication and read-only devices
 
-All `/api/*` routes pass the auth middleware except `POST /api/auth/pair`. (test: api/src/main.rs auth_tests::only_pair_is_public) On the server, read-only devices are limited as described in section 4.1. The app hides editing entry points through `canWrite()`. See api-auth and app-connection.
+All `/api/*` routes pass the auth middleware except `POST /api/auth/pair`. (test: api/src/main.rs auth_tests::only_pair_is_public) `/mcp`, `/.well-known/oauth-*` and `/oauth/*` are outside `/api/*` and outside that middleware by design: they exist only with `DRIVELENS_MCP=on`, `/mcp` authenticates itself and accepts only read-scope device tokens and MCP access tokens (never the owner key), and the OAuth routes need a read-only pairing code. See api-mcp. On the server, read-only devices are limited as described in section 4.1. The app hides editing entry points through `canWrite()`. See api-auth and app-connection.
 
 ### 5.4 Privacy
 
