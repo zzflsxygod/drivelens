@@ -90,8 +90,8 @@ flowchart LR
 | 17 | [app-i18n](app-i18n/SPEC.md) | I18N | zh/en/ja strings, formatting, language choice, `check-i18n` build check | `i18n.ts`, `locales/*.ts`, `scripts/check-i18n.mjs` | 40 | 8 | 2 |
 | 18 | [app-demo](app-demo/SPEC.md) | DEMO | Demo mode: fixed fictional dataset, in-browser mock API, request interception, separate storage keys | `demo.ts`, `demo/*` | 76 | 10 | 5 |
 | 19 | [app-platforms](app-platforms/SPEC.md) | PLAT | PWA (service worker, manifest, install, update) and Tauri shells (CSP, Android bridge) | `pwa.ts`, `platform.ts`, `vite.config.ts`, `src-tauri/**` | 52 | 5 | 2 |
-| 20 | [ops-delivery](ops-delivery/SPEC.md) | OPS | Docker image, compose, CI, release scripts, license checks, test fixtures | `api/Dockerfile`, `deploy/`, `.github/`, `scripts/`, `testdata/` | 58 | 9 | 5 |
-| | **Total** | | | | **1223** | **161** | **83** |
+| 20 | [ops-delivery](ops-delivery/SPEC.md) | OPS | Docker image, compose, CI, release scripts, license checks, test fixtures | `api/Dockerfile`, `deploy/`, `.github/`, `scripts/`, `testdata/` | 59 | 9 | 6 |
+| | **Total** | | | | **1224** | **161** | **84** |
 
 Module boundaries on the app side are **logical, not file boundaries**. `app/src/main.ts` holds code for `app-shell`, `app-home`, `app-records`, `app-insights` and `app-notifications`. Each spec names the functions it covers.
 
