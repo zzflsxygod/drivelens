@@ -57,8 +57,8 @@ struct AppState {
     auth: Arc<auth::AuthState>,
     /// Per-car TPMS snapshot (5 min TTL); home status refreshes often (see summary::TpmsCache).
     tpms_cache: Arc<summary::TpmsCache>,
-    /// DRIVELENS_MCP=on: /mcp and the OAuth endpoints are served (api_level 26, see mcp.rs / oauth.rs)
-    mcp: bool,
+    /// /mcp and the OAuth endpoints are served while on (api_level 26; switched in the web app, see mcp::Switch)
+    mcp: Arc<mcp::Switch>,
 }
 
 /// Is the optional manual-cost table available? Re-checked until it appears, so a table that
@@ -413,7 +413,7 @@ pub(crate) fn charge_select(costs: bool, al: &str) -> String {
 
 /// Bump when endpoints are added or changed (the app gates features on it).
 /// 3 = split home endpoints (v0.3.1) · 4 = charge power_kw (v0.3.2) · 5 = manual costs (v0.4.0)
-/// 6 = monthly report (v0.5.0) · 7 = JSON /health with version (v0.5.1) · 8 = journeys (v0.6.0) · 9 = dismiss suggestions (v0.6.1) · 10 = keyset paging + /cars/:id/months (v0.6.2) · 11 = journey cover, weather, speed bands (v0.7.0) · 12 = battery degradation, report footprint + 12-month trends (v0.9.0) · 13 = web push (v0.12.0) · 14 = TeslaMate-identical battery health, /battery `tm` (v0.13.0) · 15 = device auth: /api/auth/*, device tokens, pairing codes, read-only devices (v0.14.0) · 16 = place search (drives/journeys q) + car status TPMS (v0.15.0) · 17 = vampire drain parked SoC/range stats + optional push alert (unreleased) · 18 = charging cost stats: cross-month ¥/kWh, ¥/100 km, home/SuC/other (unreleased) · 19 = battery health trend rates/projections/spark on /battery `tm.trend` (unreleased) · 20 = year in review annual totals/highlights/YoY (unreleased) · 21 = TPMS history chart over positions (unreleased) · 22 = per-place charge category override: /api/addresses/categories, /api/addresses/:id/category, charge detail `category` / `charge_kind` (v0.17.0) · 23 = day timeline: /cars/:id/timeline (drive / charge / awake / asleep / offline segments of one local day) (unreleased) · 24 = frequent places: /cars/:id/places (arrivals, stay time, charges per address) + `address_id` filter on /drives and /charges (v0.18.0) · 25 = repositioning: /api/settings (shared thresholds), drive `reposition_of` / `repositions`, places merged by alias / geofence with `address_ids`, `address_ids` filter on /drives and /charges, counts without repositionings (v0.19.0) · 26 = MCP server: /mcp (read-only tools, DRIVELENS_MCP=on), OAuth for MCP clients (/.well-known/oauth-*, /oauth/*), `mcp` on /health (unreleased)
+/// 6 = monthly report (v0.5.0) · 7 = JSON /health with version (v0.5.1) · 8 = journeys (v0.6.0) · 9 = dismiss suggestions (v0.6.1) · 10 = keyset paging + /cars/:id/months (v0.6.2) · 11 = journey cover, weather, speed bands (v0.7.0) · 12 = battery degradation, report footprint + 12-month trends (v0.9.0) · 13 = web push (v0.12.0) · 14 = TeslaMate-identical battery health, /battery `tm` (v0.13.0) · 15 = device auth: /api/auth/*, device tokens, pairing codes, read-only devices (v0.14.0) · 16 = place search (drives/journeys q) + car status TPMS (v0.15.0) · 17 = vampire drain parked SoC/range stats + optional push alert (unreleased) · 18 = charging cost stats: cross-month ¥/kWh, ¥/100 km, home/SuC/other (unreleased) · 19 = battery health trend rates/projections/spark on /battery `tm.trend` (unreleased) · 20 = year in review annual totals/highlights/YoY (unreleased) · 21 = TPMS history chart over positions (unreleased) · 22 = per-place charge category override: /api/addresses/categories, /api/addresses/:id/category, charge detail `category` / `charge_kind` (v0.17.0) · 23 = day timeline: /cars/:id/timeline (drive / charge / awake / asleep / offline segments of one local day) (unreleased) · 24 = frequent places: /cars/:id/places (arrivals, stay time, charges per address) + `address_id` filter on /drives and /charges (v0.18.0) · 25 = repositioning: /api/settings (shared thresholds), drive `reposition_of` / `repositions`, places merged by alias / geofence with `address_ids`, `address_ids` filter on /drives and /charges, counts without repositionings (v0.19.0) · 26 = MCP server: /mcp (read-only tools; switched on in the web app via /api/settings `mcp`), OAuth for MCP clients (/.well-known/oauth-*, /oauth/*), `mcp` on /health (unreleased)
 pub(crate) const API_LEVEL: u32 = 26;
 
 /// Unauthenticated and DB-free (cheap; also used as the container health/version probe).
@@ -463,7 +463,7 @@ async fn car_months(State(s): State<AppState>, Path(id): Path<i64>, Query(p): Qu
 }
 
 async fn health(State(s): State<AppState>) -> Json<serde_json::Value> {
-    Json(serde_json::json!({"status": "ok", "version": env!("CARGO_PKG_VERSION"), "api_level": API_LEVEL, "mcp": s.mcp}))
+    Json(serde_json::json!({"status": "ok", "version": env!("CARGO_PKG_VERSION"), "api_level": API_LEVEL, "mcp": s.mcp.is_on()}))
 }
 
 /// Authenticated variant: also checks the database connection.
@@ -476,7 +476,7 @@ async fn health_full(State(s): State<AppState>) -> Response {
         "suggestion_dismissal": journey::dismiss_ok(&s).await.unwrap_or(false),
         "journey_cover": phase2::cover_ok(&s).await.unwrap_or(false), "weather": phase2::weather_ok(&s).await.unwrap_or(false),
         "web_push": push::push_ok(&s).await.unwrap_or(false),
-        "mcp": s.mcp, "mcp_oauth": s.mcp && oauth::tables_ok(&s).await}))).into_response()
+        "mcp": s.mcp.is_on(), "mcp_oauth": s.mcp.is_on() && oauth::tables_ok(&s).await}))).into_response()
 }
 
 async fn list_cars(State(s): State<AppState>) -> ApiResult<Vec<Car>> {
@@ -943,7 +943,7 @@ mod auth_tests {
         AppState { db, costs_ok: Arc::new(Default::default()), journeys_ok: Arc::new(Default::default()), dismiss_ok: Arc::new(Default::default()),
             cover_ok: Arc::new(Default::default()), weather_ok: Arc::new(Default::default()), push_ok: Arc::new(Default::default()),
             vapid: Arc::new(Default::default()), http: push::push_client().unwrap(), auth: Arc::new(a),
-            tpms_cache: Arc::new(summary::TpmsCache::new()), mcp: true }
+            tpms_cache: Arc::new(summary::TpmsCache::new()), mcp: Arc::new(mcp::Switch::new(true, false)) }
     }
     /// The real router, with a lazy (never connected) pool: only routes that need no database are reached.
     fn real_app(a: auth::AuthState) -> Router {
@@ -1183,7 +1183,7 @@ mod auth_tests {
         let a = auth::AuthState::for_tests(OWNER, auth::OwnerKeyMode::Full, true);
         a.add_test_device(READ, 7, auth::Scope::Read, None);
         let mut st_off = test_state(PgPoolOptions::new().connect_lazy("postgres://nobody@127.0.0.1:1/none").unwrap(), a);
-        st_off.mcp = false;
+        st_off.mcp = Arc::new(mcp::Switch::new(false, false));
         let off = router(st_off);
         for (m, p) in [("POST", "/mcp"), ("GET", "/.well-known/oauth-protected-resource"), ("GET", "/.well-known/oauth-authorization-server"),
                        ("POST", "/oauth/register"), ("GET", "/oauth/authorize"), ("POST", "/oauth/token")] {
@@ -1307,6 +1307,49 @@ mod auth_tests {
         assert_eq!(rpc(&app, &access2, &[], call("list_cars", serde_json::json!({}))).await.0, StatusCode::UNAUTHORIZED);
         let n: i64 = sqlx::query_scalar("SELECT count(*) FROM drivelens.oauth_tokens WHERE device_id = $1").bind(dev["id"].as_i64().unwrap()).fetch_one(&db).await.unwrap();
         assert_eq!(n, 0, "tokens deleted with the device");
+    }
+
+    /// The MCP switch in /api/settings (api_level 26): off → 404 at once, on → served again; read devices cannot
+    /// change it; DRIVELENS_MCP=off locks it; the choice is stored and read back at startup.
+    #[tokio::test]
+    async fn db_mcp_switch() {
+        let Ok(url) = std::env::var("DRIVELENS_TEST_DATABASE_URL") else { eprintln!("db_mcp_switch skipped: DRIVELENS_TEST_DATABASE_URL is not set"); return };
+        let db = test_db(&url).await;
+        let key = "test-owner-key-switch-0123456789ab";
+        let read = "dlt_test-read-switch-0123456789abcdef0123";
+        let a = auth::AuthState::init(db.clone(), key, auth::OwnerKeyMode::Full).await;
+        a.add_test_device(read, 9_000_001, auth::Scope::Read, None);
+        let mut state = test_state(db.clone(), a);
+        state.mcp = Arc::new(mcp::Switch::new(false, false));
+        let app = router(state.clone());
+        let ping = serde_json::json!({"jsonrpc": "2.0", "id": 1, "method": "ping"});
+        let (st, v) = send(&app, "GET", "/api/settings", Some(key), None).await;
+        assert_eq!(st, StatusCode::OK);
+        assert_eq!(v["mcp"], serde_json::json!({"enabled": false, "locked": false}));
+        assert_eq!(rpc(&app, read, &[("mcp-protocol-version", "2025-06-18")], ping.clone()).await.0, StatusCode::NOT_FOUND);
+        // read-only devices cannot switch it
+        assert_eq!(send(&app, "PUT", "/api/settings", Some(read), Some(serde_json::json!({"mcp": {"enabled": true}}))).await.0, StatusCode::FORBIDDEN);
+        // on: served at once, OAuth tables created, stored
+        let (st, v) = send(&app, "PUT", "/api/settings", Some(key), Some(serde_json::json!({"mcp": {"enabled": true}}))).await;
+        assert_eq!(st, StatusCode::OK, "{v}");
+        assert_eq!(v["mcp"]["enabled"], true);
+        assert!(oauth::tables_ok(&state).await);
+        assert_eq!(rpc(&app, read, &[("mcp-protocol-version", "2025-06-18")], ping.clone()).await.0, StatusCode::OK);
+        assert_eq!(mcp::stored(&db).await, Some(true));
+        assert!(raw(&app, "GET", "/health", &[], None).await.2.contains("\"mcp\":true"));
+        // off again
+        let (st, v) = send(&app, "PUT", "/api/settings", Some(key), Some(serde_json::json!({"mcp": {"enabled": false}}))).await;
+        assert_eq!((st, &v["mcp"]["enabled"]), (StatusCode::OK, &serde_json::json!(false)));
+        assert_eq!(rpc(&app, read, &[("mcp-protocol-version", "2025-06-18")], ping.clone()).await.0, StatusCode::NOT_FOUND);
+        assert_eq!(mcp::stored(&db).await, Some(false));
+        // locked by DRIVELENS_MCP=off: cannot be turned on
+        let mut locked = state.clone();
+        locked.mcp = Arc::new(mcp::Switch::new(true, true));
+        assert!(!locked.mcp.is_on());
+        let lapp = router(locked);
+        let (st, v) = send(&lapp, "PUT", "/api/settings", Some(key), Some(serde_json::json!({"mcp": {"enabled": true}}))).await;
+        assert_eq!(st, StatusCode::CONFLICT, "{v}");
+        assert_eq!(send(&lapp, "GET", "/api/settings", Some(key), None).await.1["mcp"], serde_json::json!({"enabled": false, "locked": true}));
     }
 
     /// Every route of the real router: only POST /api/auth/pair is reachable without Authorization.
@@ -1905,10 +1948,10 @@ fn router(state: AppState) -> Router {
         .layer(tower_http::trace::TraceLayer::new_for_http())
         .with_state(state)
 }
-/// 404 for the MCP / OAuth routes while DRIVELENS_MCP is off (nothing else changes).
+/// 404 for the MCP / OAuth routes while MCP is off (nothing else changes).
 async fn mcp_gate(State(s): State<AppState>, req: Request, next: Next) -> Response {
-    if s.mcp { return next.run(req).await; }
-    (StatusCode::NOT_FOUND, Json(serde_json::json!({"error": "the MCP server is off on this DriveLens server (set DRIVELENS_MCP=on and restart the API)", "code": "mcp_off"}))).into_response()
+    if s.mcp.is_on() { return next.run(req).await; }
+    (StatusCode::NOT_FOUND, Json(serde_json::json!({"error": "the MCP server is off on this DriveLens server (turn it on in the DriveLens web app: Settings > Connect AI assistant)", "code": "mcp_off"}))).into_response()
 }
 
 #[tokio::main]
@@ -1927,16 +1970,19 @@ async fn main() -> anyhow::Result<()> {
 
     let db = PgPoolOptions::new().max_connections(5).connect(&db_url).await?;
     migrate(&db).await?;
-    let mcp = mcp::enabled_from_env();
-    if mcp { oauth::try_migrate(&db).await; }
+    let mcp = Arc::new(mcp::init(&db).await);
     let auth = auth::AuthState::init(db.clone(), &token, mode).await;
     let state = AppState { db, costs_ok: Arc::new(Default::default()), journeys_ok: Arc::new(Default::default()), dismiss_ok: Arc::new(Default::default()), cover_ok: Arc::new(Default::default()), weather_ok: Arc::new(Default::default()),
         push_ok: Arc::new(Default::default()), vapid: Arc::new(Default::default()),
         http: push::push_client()?, auth: Arc::new(auth),
         tpms_cache: Arc::new(summary::TpmsCache::new()), mcp };
     log_features(&state).await;
-    if mcp {
+    if state.mcp.locked {
+        tracing::info!("MCP server locked off (DRIVELENS_MCP=off)");
+    } else if state.mcp.is_on() {
         tracing::info!("MCP server on: POST /mcp (read-only devices only), OAuth {}", if oauth::tables_ok(&state).await { "available" } else { "NOT available (header tokens only)" });
+    } else {
+        tracing::info!("MCP server off (turn it on in the web app: Settings > Connect AI assistant)");
     }
     push::spawn(state.clone());
     auth::spawn(state.clone());

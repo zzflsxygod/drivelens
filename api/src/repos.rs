@@ -124,18 +124,21 @@ pub(crate) async fn is_repos(s: &AppState, id: i64) -> bool {
 async fn body(s: &AppState) -> Result<serde_json::Value, ApiError> {
     let available = settings_ok(s, SETTINGS_PRIVS).await?;
     Ok(serde_json::json!({"reposition": cfg(s).await?, "available": available,
+        "mcp": {"enabled": s.mcp.is_on(), "locked": s.mcp.locked},
         "defaults": {"reposition": Cfg::default()}}))
 }
 
-/// GET /api/settings → `{reposition: {minutes, km}, available, defaults}`
+/// GET /api/settings → `{reposition: {minutes, km}, available, mcp: {enabled, locked}, defaults}` (`mcp` since api_level 26)
 pub async fn get(State(s): State<AppState>) -> Result<Response, ApiError> {
     Ok(Json(body(&s).await?).into_response())
 }
 
 #[derive(Deserialize)]
-pub struct SettingsBody { reposition: Option<Cfg> }
+pub struct SettingsBody { reposition: Option<Cfg>, mcp: Option<McpSetting> }
+#[derive(Deserialize, Serialize)]
+pub struct McpSetting { enabled: bool }
 
-/// PUT /api/settings `{reposition: {minutes, km}}` (full-access devices; read-only devices get 403 from the middleware)
+/// PUT /api/settings `{reposition: {minutes, km}, mcp: {enabled}}` (either key optional) (full-access devices; read-only devices get 403 from the middleware)
 pub async fn put(State(s): State<AppState>, Json(b): Json<SettingsBody>) -> Result<Response, ApiError> {
     if !settings_ok(&s, SETTINGS_PRIVS).await? { return Ok(bad(StatusCode::SERVICE_UNAVAILABLE, SETTINGS_MISSING)); }
     if let Some(mut c) = b.reposition {
@@ -145,6 +148,19 @@ pub async fn put(State(s): State<AppState>, Json(b): Json<SettingsBody>) -> Resu
             "INSERT INTO drivelens.settings (key, value, updated_at) VALUES ('reposition', $1, now())
              ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()")
             .bind(serde_json::to_value(c)?).execute(&s.db).await?;
+    }
+    if let Some(m) = b.mcp {
+        // api_level 26: switch /mcp and the OAuth routes at once; DRIVELENS_MCP=off locks it.
+        if s.mcp.locked && m.enabled {
+            return Ok(bad(StatusCode::CONFLICT, "the MCP server is locked off on this server (DRIVELENS_MCP=off); remove that variable and restart the API"));
+        }
+        if m.enabled { oauth::try_migrate(&s.db).await; }
+        sqlx::query(
+            "INSERT INTO drivelens.settings (key, value, updated_at) VALUES ('mcp', $1, now())
+             ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()")
+            .bind(serde_json::to_value(&m)?).execute(&s.db).await?;
+        s.mcp.set(m.enabled);
+        tracing::info!("MCP server turned {} in settings", if m.enabled { "on" } else { "off" });
     }
     Ok(Json(body(&s).await?).into_response())
 }
