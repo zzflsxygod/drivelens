@@ -17,7 +17,7 @@ Let AI assistants (Claude, ChatGPT, Cursor, other MCP clients) answer questions 
 - The tool list, argument handling, and the post-processing of handler results (privacy filter, caps).
 - Bearer authentication on `/mcp` (read-only devices only) and the `401` / `403` challenges.
 - OAuth discovery documents, dynamic client registration, the authorize page, the token and revocation endpoints, and the tables `drivelens.oauth_clients`, `drivelens.oauth_codes`, `drivelens.oauth_tokens`.
-- The `DRIVELENS_MCP` switch and the `mcp` / `mcp_oauth` fields of `/health` / `/api/health`.
+- The MCP switch (`mcp` in `GET`/`PUT /api/settings`, stored in `drivelens.settings`; `DRIVELENS_MCP` as lock / default) and the `mcp` / `mcp_oauth` fields of `/health` / `/api/health`.
 
 ### 2.2 Out of scope
 - The data itself and its SQL: every tool calls an existing handler → `api-records`, `api-summary`, `api-insights`, `api-journeys`.
@@ -32,10 +32,12 @@ Let AI assistants (Claude, ChatGPT, Cursor, other MCP clients) answer questions 
 ## 3. External behavior
 
 ### 3.1 Switch and availability
-- **MCP-001** When `DRIVELENS_MCP` is not `on` / `true` / `1` / `yes`, the system SHALL answer every MCP and OAuth path (`/mcp`, `/.well-known/oauth-*`, `/oauth/*`) with `404` and code `mcp_off`, and SHALL NOT create the OAuth tables; the rest of the API SHALL be unchanged. (src: api/src/main.rs `mcp_gate`, `main`; test: api/src/main.rs auth_tests::mcp_protocol_and_auth)
+- **MCP-001** While the switch is off, the system SHALL answer every MCP and OAuth path (`/mcp`, `/.well-known/oauth-*`, `/oauth/*`) with `404` and code `mcp_off`; the rest of the API SHALL be unchanged. (src: api/src/main.rs `mcp_gate`; src: api/src/mcp.rs `handle`; test: api/src/main.rs auth_tests::mcp_protocol_and_auth, auth_tests::db_mcp_switch)
 - **MCP-002** The public `GET /health` SHALL report `mcp: true|false`; `GET /api/health` SHALL also report `mcp_oauth` (the OAuth tables are usable). (src: api/src/main.rs `health`, `health_full`)
-- **MCP-003** When the switch is on, the system SHALL create the three OAuth tables at startup, idempotently and never fatally; if they cannot be created or are not writable, OAuth endpoints SHALL answer `503 temporarily_unavailable` with a setup hint while `/mcp` keeps accepting read-only device tokens. (src: api/src/oauth.rs `try_migrate`, `tables_ok`; test: auth_tests::db_mcp_oauth_flow)
+- **MCP-003** When the switch is on at startup, or is turned on, the system SHALL create the three OAuth tables (and never while it stays off), idempotently and never fatally; if they cannot be created or are not writable, OAuth endpoints SHALL answer `503 temporarily_unavailable` with a setup hint while `/mcp` keeps accepting read-only device tokens. (src: api/src/oauth.rs `try_migrate`, `tables_ok`; test: auth_tests::db_mcp_oauth_flow)
 - **MCP-004** The MCP and OAuth routes SHALL allow any CORS origin (no cookies are used) and expose `WWW-Authenticate`. (src: api/src/main.rs `router`)
+- **MCP-005** The switch SHALL be changed in the web app: `PUT /api/settings` with `{mcp: {enabled}}` (full-access callers only; read-only devices get 403 from the auth middleware) SHALL store `{"enabled": bool}` under key `mcp` in `drivelens.settings` and take effect at once, without a restart. `GET` and `PUT /api/settings` SHALL report `mcp: {enabled, locked}`. Turning it off SHALL NOT revoke devices or tokens; they work again when it is turned back on. Without a writable settings table, `PUT` SHALL answer 503 (as INS-237). (src: api/src/repos.rs `put`, `body`; src: api/src/mcp.rs `Switch`; test: auth_tests::db_mcp_switch)
+- **MCP-006** At startup the switch SHALL be: off and locked when `DRIVELENS_MCP` is `off` / `false` / `0` / `no`; else the stored value; else on when `DRIVELENS_MCP` is `on` / `true` / `1` / `yes`; else off. While locked, `PUT` with `enabled: true` SHALL answer 409 with a hint, and the stored value SHALL be ignored. (src: api/src/mcp.rs `init`, `env_mode`; test: auth_tests::db_mcp_switch)
 
 ### 3.2 Authentication on /mcp
 - **MCP-010** A request without a bearer token SHALL get `401` with `WWW-Authenticate: Bearer scope="read", resource_metadata="<base>/.well-known/oauth-protected-resource/mcp"`, and SHALL NOT count as a failed attempt. (src: api/src/mcp.rs `authenticate`, `challenge`; test: auth_tests::mcp_protocol_and_auth)
@@ -84,6 +86,7 @@ Let AI assistants (Claude, ChatGPT, Cursor, other MCP clients) answer questions 
 ## 4. Key design decisions
 - **Built into drivelens-api** (owner decision, issue #119): no extra container, hostname or auth system; clients use `https://<server>/mcp` through the existing tunnel.
 - **OAuth in phase 1** (owner decision, 2026-12-08), so claude.ai web and mobile work from the first release; header tokens ship at the same time.
+- **Switched in the web app, not by environment** (owner decision 2026-12-09): turning MCP on or off must not need a container restart, so the switch lives in `drivelens.settings`; `DRIVELENS_MCP=off` remains as a server-side lock for admins who never want it.
 - **Read-only devices only** (owner decision): each AI connection is a revocable device in Settings › Devices; the owner key cannot connect.
 - **Pairing code as the login** (owner decision): the authorize page asks for a read-only pairing code made in the web app ("Connect AI assistant"), reusing `drivelens.pairing_codes` and its scope / lifetime; there is no password.
 - **Hand-written protocol layer instead of `rmcp`** (Confirmed (current scope / design)): the stateless JSON subset is five methods, and staying off the SDK's transport keeps the dependency tree and the axum version independent. The issue named `rmcp` as the recommended SDK; this was the implementer's choice, open to the maintainer.
@@ -106,5 +109,5 @@ Let AI assistants (Claude, ChatGPT, Cursor, other MCP clients) answer questions 
 
 | # | Current behavior | Why it may be unintended | Confidence | Presumed intent |
 |---|------------------|--------------------------|-----------|-----------------|
-| CB-1 | Place names fall back to the street address (road + house number, city) when a place has no alias or geofence (`drive_select` / `charge_select` / `places`). (src: api/src/main.rs `drive_select`) | Issue #119 says "places by name only (alias, frequent-place name, geofence name)"; an unnamed home would be sent as its street address. | Medium | Keep the app's display names; the install guide tells the owner to give home an alias or geofence. **Review:** [TO CONFIRM] with the maintainer. |
+| CB-1 | Place names fall back to the street address (road + house number, city) when a place has no alias or geofence (`drive_select` / `charge_select` / `places`). (src: api/src/main.rs `drive_select`) | Issue #119 says "places by name only (alias, frequent-place name, geofence name)"; an unnamed home would be sent as its street address. | Medium | Keep the app's display names; the install guide tells the owner to give home an alias or geofence. **Review:** Confirmed (owner decision 2026-12-09): keep the street-address fallback. |
 | CB-2 | The OAuth base URL comes from `Host` / `X-Forwarded-Proto` unless `DRIVELENS_PUBLIC_URL` is set. (src: api/src/oauth.rs `public_base`) | Behind a proxy that rewrites the host, discovery documents would point at the internal address. | Low | Documented; set `DRIVELENS_PUBLIC_URL` in that case. **Review:** design choice, not a bug. |

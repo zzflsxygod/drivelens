@@ -91,8 +91,8 @@ flowchart LR
 | 18 | [app-demo](app-demo/SPEC.md) | DEMO | Demo mode: fixed fictional dataset, in-browser mock API, request interception, separate storage keys | `demo.ts`, `demo/*` | 76 | 10 | 5 |
 | 19 | [app-platforms](app-platforms/SPEC.md) | PLAT | PWA (service worker, manifest, install, update) and Tauri shells (CSP, Android bridge) | `pwa.ts`, `platform.ts`, `vite.config.ts`, `src-tauri/**` | 52 | 5 | 2 |
 | 20 | [ops-delivery](ops-delivery/SPEC.md) | OPS | Docker image, compose, CI, release scripts, license checks, test fixtures | `api/Dockerfile`, `deploy/`, `.github/`, `scripts/`, `testdata/` | 59 | 9 | 6 |
-| 21 | [api-mcp](api-mcp/SPEC.md) | MCP | Optional MCP server (`/mcp`, off unless `DRIVELENS_MCP=on`): read-only tools over the existing handlers with coordinates removed, and the small OAuth server that turns a read-only pairing code into a revocable device | `api/src/mcp.rs`, `api/src/oauth.rs` | 34 | 1 | 2 |
-| | **Total** | | | | **1258** | **162** | **86** |
+| 21 | [api-mcp](api-mcp/SPEC.md) | MCP | Optional MCP server (`/mcp`, off until switched on in Settings, stored in `drivelens.settings`): read-only tools over the existing handlers with coordinates removed, and the small OAuth server that turns a read-only pairing code into a revocable device | `api/src/mcp.rs`, `api/src/oauth.rs` | 36 | 0 | 2 |
+| | **Total** | | | | **1260** | **161** | **86** |
 
 Module boundaries on the app side are **logical, not file boundaries**. `app/src/main.ts` holds code for `app-shell`, `app-home`, `app-records`, `app-insights` and `app-notifications`. Each spec names the functions it covers.
 
@@ -242,7 +242,7 @@ The server reports one integer `api_level` on `/health`. The app turns individua
 | 23 | unreleased (LEVEL_VERSION says 0.18.0) | day timeline (`/api/cars/{id}/timeline`: drive / charge / awake / asleep / offline segments of one local day) | `timeline` |
 | 24 | unreleased (LEVEL_VERSION says 0.18.0) | frequent places (`/api/cars/{id}/places`: arrivals, stay time and charges per address) + `address_id` filter on `/api/drives` and `/api/charges` | `places` |
 | 25 | v0.19.0 | re-parks folded into visits, places merged by name / geofence (`address_ids`, `/api/settings`) | `reposition` |
-| 26 | unreleased (LEVEL_VERSION says 0.20.0) | MCP server for AI assistants (`/health` `mcp`, `/mcp`, OAuth routes; issue #119) | `mcp` |
+| 26 | unreleased (LEVEL_VERSION says 0.20.0) | MCP server for AI assistants (`/health` `mcp`, `/api/settings` `mcp` switch, `/mcp`, OAuth routes; issue #119) | `mcp` |
 
 `tmHealth` is declared but no app code reads it; the app detects the TeslaMate method from the `tm` field of `/battery` (see app-insights). (src: app/src/version.ts:10)
 
@@ -252,7 +252,7 @@ Every optional `drivelens` table is checked at runtime. A missing or unwritable 
 
 ### 5.3 Authentication and read-only devices
 
-All `/api/*` routes pass the auth middleware except `POST /api/auth/pair`. (test: api/src/main.rs auth_tests::only_pair_is_public) `/mcp`, `/.well-known/oauth-*` and `/oauth/*` are outside `/api/*` and outside that middleware by design: they exist only with `DRIVELENS_MCP=on`, `/mcp` authenticates itself and accepts only read-scope device tokens and MCP access tokens (never the owner key), and the OAuth routes need a read-only pairing code. See api-mcp. On the server, read-only devices are limited as described in section 4.1. The app hides editing entry points through `canWrite()`. See api-auth and app-connection.
+All `/api/*` routes pass the auth middleware except `POST /api/auth/pair`. (test: api/src/main.rs auth_tests::only_pair_is_public) `/mcp`, `/.well-known/oauth-*` and `/oauth/*` are outside `/api/*` and outside that middleware by design: they answer only while the MCP switch is on, `/mcp` authenticates itself and accepts only read-scope device tokens and MCP access tokens (never the owner key), and the OAuth routes need a read-only pairing code. See api-mcp. On the server, read-only devices are limited as described in section 4.1. The app hides editing entry points through `canWrite()`. See api-auth and app-connection.
 
 ### 5.4 Privacy
 

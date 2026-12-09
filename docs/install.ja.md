@@ -168,8 +168,8 @@ drivelens-api 0.14.0 以上とアプリ 1.2.0 以上では、スマホ・タブ�
 
 drivelens-api 0.20.0 以降、サーバーを [MCP](https://modelcontextprotocol.io) サーバーとして使えます。Claude や ChatGPT などの AI アシスタントが「今月の充電代はいくら？」「バッテリーの状態は？」といった質問に答えられるようになります。**既定ではオフ**で、**読み取り専用**です。
 
-1. オンにする：`.env` に `DRIVELENS_MCP=on` を追加し、`docker-compose.drivelens.yml` の `environment:` にある `- DRIVELENS_MCP=${DRIVELENS_MCP}`（必要なら `- DRIVELENS_TZ=${TZ}` も）のコメントを外して、`docker compose -f docker-compose.yml -f docker-compose.drivelens.yml up -d drivelens-api` を実行します。ログに `MCP server on` と表示されます。
-2. Web アプリで **設定 → AI アシスタントと接続** を開くと、MCP の URL `https://<サーバー>/mcp` が表示されます。
+1. Web アプリで **設定 → AI アシスタントと接続** を開き、**MCP サーバー** をオンにします（フルアクセスの端末で）。再起動なしですぐに反映されます。オフに戻すと MCP のパスは 404 になり、接続済みのものは「端末」に残ります。オンにするとカードに MCP の URL `https://<サーバー>/mcp` が表示されます。
+2. 任意：日付をあなたのタイムゾーンで扱うには、`docker-compose.drivelens.yml` の `environment:` にある `- DRIVELENS_TZ=${TZ}` のコメントを外してコンテナーを作り直します。
 3. **Claude（Web・デスクトップ・モバイル）** など OAuth でサインインするアシスタント：Claude の「設定 → コネクタ → **カスタムコネクタを追加**」で MCP の URL を入力し、「接続」を押します。サーバーの DriveLens ページが開くので、Web アプリで **接続コードを作成** を押し、そのコードを入力します。
 4. **Claude Code、Cursor、VS Code、スクリプト**：**Claude Code 用トークン…** を押すと、読み取り専用のトークンが 1 回だけ表示され、`claude mcp add` コマンドも用意されます。トークンは `Authorization: Bearer …` ヘッダーで送ります。
 
@@ -177,7 +177,7 @@ drivelens-api 0.20.0 以降、サーバーを [MCP](https://modelcontextprotocol
 
 プライバシー：質問に関わるデータは AI サービスに送られます。GPS の軌跡や座標は返さず、場所は名前だけ（別名、ジオフェンス、なければ住所。気になる場合は自宅に別名かジオフェンスを設定してください）、VIN は含まず、一覧の呼び出しは 1 回 50 件までです。
 
-補足：日付はサーバーのタイムゾーン（`DRIVELENS_TZ`、なければ `TZ`、それもなければ UTC）で解釈します。OAuth ページのリンクはリクエスト（`Host`、`X-Forwarded-Proto`）から作るので、Cloudflare Tunnel ではそのまま動きます。ホストを書き換えるプロキシ（一部の `tailscale serve` 構成）では `DRIVELENS_PUBLIC_URL=https://<サーバー>` を設定してください。将来 API の前に Cloudflare Access や WAF を置く場合は、`/mcp`、`/oauth/*`、`/.well-known/oauth-*` を通してください（Anthropic のアドレス範囲は `160.79.104.0/21`）。OAuth 用のテーブル（`drivelens.oauth_*`）は他の DriveLens テーブルと同じく起動時に作成され、SQL の実行は不要です。
+補足：日付はサーバーのタイムゾーン（`DRIVELENS_TZ`、なければ `TZ`、それもなければ UTC）で解釈します。OAuth ページのリンクはリクエスト（`Host`、`X-Forwarded-Proto`）から作るので、Cloudflare Tunnel ではそのまま動きます。ホストを書き換えるプロキシ（一部の `tailscale serve` 構成）では `DRIVELENS_PUBLIC_URL=https://<サーバー>` を設定してください。将来 API の前に Cloudflare Access や WAF を置く場合は、`/mcp`、`/oauth/*`、`/.well-known/oauth-*` を通してください（Anthropic のアドレス範囲は `160.79.104.0/21`）。OAuth 用のテーブル（`drivelens.oauth_*`）は初めてスイッチをオンにしたときに自動で作成され、SQL の実行は不要です。
 
 ## 7. 通知
 
@@ -235,7 +235,7 @@ drivelens-api が読み取る変数：
 | `DRIVELENS_VAPID_SUBJECT` | | プッシュサービスに送る連絡先（`mailto:you@example.com` または https の URL）。初期値は DriveLens のプロジェクトページ |
 | `DRIVELENS_TRUST_PROXY_HEADERS` | | `true` にすると、ログイン失敗回数の制限で `CF-Connecting-IP` / `X-Forwarded-For` からクライアントを区別します（ローカル / プライベートアドレスから来たリクエスト、つまりトンネルやリバースプロキシ経由のものだけ）。既定はオフ：接続元アドレスで数えるため、トンネルの後ろではすべてのクライアントが 1 つの制限を共有します。端末トークンは常に評価されるため、接続済みの端末が締め出されることはありません。既定のモードでは正しいサーバーのトークンも受け付けます |
 | `DRIVELENS_PUSH_HOSTS` | | 通知用に追加で許可するプッシュサービスのホスト（カンマ区切り）。独自のプッシュサーバーを使うブラウザ向けです。Chrome / Edge、Firefox、Safari のプッシュサービスは常に許可されます |
-| `DRIVELENS_MCP` | | `on` = AI アシスタント向けに読み取り専用の MCP エンドポイント `/mcp` と OAuth ページを提供します（[AI アシスタント](#mcp) 参照）。既定はオフ（これらのパスは 404）。compose ファイルでは `.env` に設定し、**さらに** `- DRIVELENS_MCP=${DRIVELENS_MCP}` のコメントを外します |
+| `DRIVELENS_MCP` | | 通常は不要：MCP サーバーは Web アプリでオン／オフします（[AI アシスタント](#mcp) 参照）。`off` = オフに固定（スイッチは使えません）；`on` = スイッチを使うまでの既定をオンにします。compose ファイルでは `.env` に設定し、**さらに** `- DRIVELENS_MCP=${DRIVELENS_MCP}` のコメントを外します |
 | `DRIVELENS_TZ` | | MCP ツールが日付を解釈するタイムゾーン（IANA 名、例：`Asia/Tokyo`）。既定は `TZ`、なければ UTC |
 | `DRIVELENS_PUBLIC_URL` | | OAuth のリンクに使うサーバーの公開 https アドレス（例：`https://drivelens.example.com`）。既定ではリクエスト（`Host`、`X-Forwarded-Proto`）から取得します。ホストを書き換えるプロキシの後ろでのみ必要です |
 | `DRIVELENS_CURRENCY` | | MCP ツールで通貨が不明な充電料金に使う通貨（ISO 4217、例：`JPY`） |
