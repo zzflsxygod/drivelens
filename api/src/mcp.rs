@@ -36,9 +36,33 @@ durations minutes. Timestamps ending in Z are UTC; date ranges, months and days 
 Costs carry their ISO 4217 currency. Places are names only (no coordinates). Call list_cars first when the owner may have more than one car; \
 car_id defaults to the first car. List tools return at most 50 items per call; use `cursor` for more.";
 
-/// DRIVELENS_MCP=on|true|1|yes
-pub fn enabled_from_env() -> bool {
-    matches!(std::env::var("DRIVELENS_MCP").unwrap_or_default().trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes" | "on")
+/// On/off switch for /mcp and the OAuth routes. Turned on and off in the web app (Settings › Connect AI assistant,
+/// stored as `drivelens.settings` key `mcp`); takes effect at once, no restart. `DRIVELENS_MCP=off` locks it off
+/// (the setting is ignored and cannot be changed); `DRIVELENS_MCP=on` only sets the default while nothing is stored.
+pub struct Switch { on: std::sync::atomic::AtomicBool, pub locked: bool }
+impl Switch {
+    pub fn new(on: bool, locked: bool) -> Self { Switch { on: (on && !locked).into(), locked } }
+    pub fn is_on(&self) -> bool { self.on.load(std::sync::atomic::Ordering::Relaxed) }
+    pub(crate) fn set(&self, on: bool) { self.on.store(on && !self.locked, std::sync::atomic::Ordering::Relaxed) }
+}
+fn env_mode() -> Option<bool> {
+    match std::env::var("DRIVELENS_MCP").unwrap_or_default().trim().to_ascii_lowercase().as_str() {
+        "1" | "true" | "yes" | "on" => Some(true),
+        "0" | "false" | "no" | "off" => Some(false),
+        _ => None,
+    }
+}
+/// The stored choice (`{"enabled": bool}`), if the settings table is readable and has one.
+pub(crate) async fn stored(db: &sqlx::PgPool) -> Option<bool> {
+    let v: Value = sqlx::query_scalar("SELECT value FROM drivelens.settings WHERE key = 'mcp'").fetch_optional(db).await.ok()??;
+    v.get("enabled")?.as_bool()
+}
+/// Startup: env lock, else the stored choice, else DRIVELENS_MCP=on, else off. Creates the OAuth tables when on.
+pub async fn init(db: &sqlx::PgPool) -> Switch {
+    let env = env_mode();
+    let sw = if env == Some(false) { Switch::new(false, true) } else { Switch::new(stored(db).await.or(env).unwrap_or(false), false) };
+    if sw.is_on() { oauth::try_migrate(db).await; }
+    sw
 }
 /// Time zone for dates when a tool gets no `tz`: DRIVELENS_TZ, else TZ, else UTC.
 fn default_tz() -> String {
@@ -48,13 +72,13 @@ fn default_tz() -> String {
 fn default_currency() -> Option<String> { std::env::var("DRIVELENS_CURRENCY").ok().filter(|v| !v.trim().is_empty()) }
 
 fn off() -> Response {
-    (StatusCode::NOT_FOUND, Json(json!({"error": "the MCP server is off on this DriveLens server (set DRIVELENS_MCP=on and restart the API)", "code": "mcp_off"}))).into_response()
+    (StatusCode::NOT_FOUND, Json(json!({"error": "the MCP server is off on this DriveLens server (turn it on in the DriveLens web app: Settings > Connect AI assistant)", "code": "mcp_off"}))).into_response()
 }
 
 // ---------------- HTTP layer ----------------
 /// GET / DELETE /mcp: no standalone SSE stream and no sessions.
 pub async fn method_not_allowed(State(s): State<AppState>) -> Response {
-    if !s.mcp { return off(); }
+    if !s.mcp.is_on() { return off(); }
     (StatusCode::METHOD_NOT_ALLOWED, [(header::ALLOW, "POST")], Json(json!({"error": "use POST"}))).into_response()
 }
 
@@ -133,7 +157,7 @@ fn header_value(h: &HeaderMap, name: &str) -> Option<String> {
 
 /// POST /mcp
 pub async fn handle(State(s): State<AppState>, ci: Option<Extension<ConnectInfo<SocketAddr>>>, headers: HeaderMap, body: axum::body::Bytes) -> Response {
-    if !s.mcp { return off(); }
+    if !s.mcp.is_on() { return off(); }
     if !origin_ok(&headers) { return reply(StatusCode::FORBIDDEN, rpc_error(Value::Null, -32600, "origin not allowed", None)); }
     let ip = client_ip(&headers, ci.map(|Extension(c)| c.0.ip()), trust_proxy_headers());
     let device = match authenticate(&s, &headers, ip).await { Ok(d) => d, Err(r) => return r };
