@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Settings › Connect AI assistant (drivelens-api 0.20.0+, api_level 26): the server's MCP URL, a read-only connection
 // code for OAuth clients (claude.ai custom connectors, Claude Desktop / mobile) and a read-only token for clients that
-// take a header (Claude Code, other MCP clients). Shown only to sessions that may manage devices.
+// take a header (Claude Code, other MCP clients), and the switch that turns the server's MCP endpoint on or off.
+// Shown only to sessions that may manage devices.
 import { t } from "./i18n";
 import { ic } from "./icons";
-import { loadSettings } from "./api";
-import { lacks, serverInfo } from "./version";
+import { api, loadSettings } from "./api";
+import { canWrite } from "./auth";
+import { lacks, serverInfo, setServerMcp } from "./version";
 import { createPairing, pairWithCode } from "./auth";
 import { manageable } from "./devices";
 
@@ -81,13 +83,29 @@ function aiSheet(kind: "code" | "token", onDone: () => void) {
   };
 }
 
-/** Settings › Connect AI assistant. Hidden for read-only devices, servers without device auth and servers older than level 26. */
+interface McpSetting { enabled: boolean; locked: boolean }
+interface SettingsResp { available: boolean; mcp?: McpSetting }
+
+const sw = (on: boolean, disabled: boolean) =>
+  `<span class="nt-switch${on ? " on" : ""}"><input type="checkbox" role="switch" id="ai-on"${on ? " checked" : ""}${disabled ? " disabled" : ""}><i aria-hidden="true"></i></span>`;
+
+/** Settings › Connect AI assistant. Hidden for read-only devices, servers without device auth and servers older than level 26.
+ *  The switch is stored on the server (PUT /api/settings `{mcp: {enabled}}`) and takes effect at once. */
 export function mountAiConnect(slot: HTMLElement, onDevicesChanged: () => void) {
-  void manageable().then(me => {
+  void manageable().then(async me => {
     if (!slot.isConnected || !me || lacks("mcp")) { slot.innerHTML = ""; return; }
-    const on = serverInfo().mcp !== false;
-    slot.innerHTML = `<div class="section-title"><span>${t("ai.title")}</span></div>
-      <div class="card ai-card">
+    let r: SettingsResp | null = null;
+    try { r = await api<SettingsResp>("/api/settings"); } catch { /* fall back to /health */ }
+    if (!slot.isConnected) return;
+    let state: McpSetting = r?.mcp ?? { enabled: serverInfo().mcp === true, locked: false };
+    const canSwitch = !!r?.available && canWrite() && !state.locked;
+    const render = (msg = "") => {
+      const on = state.enabled;
+      const note = state.locked ? t("ai.locked") : !r?.available ? t("ai.noStore") : !canWrite() ? t("ai.readOnly") : "";
+      slot.innerHTML = `<div class="section-title"><span>${t("ai.title")}</span></div>
+      <div class="card ai-card nt-card${on ? " on" : ""}">
+        <label class="nt-row${canSwitch ? "" : " dis"}" for="ai-on"><span class="nt-ico" aria-hidden="true">${ic("spark")}</span>
+          <span class="nt-txt"><b>${t("ai.switch")}</b><small class="muted">${t("ai.switchSub")}</small></span>${sw(on, !canSwitch)}</label>
         <p class="small">${t("ai.intro")}</p>
         ${on ? `<div class="ai-url"><code id="ai-url">${esc(mcpUrl())}</code>
             <button type="button" class="ghost small" id="ai-copy-url" aria-label="${esc(t("ai.copyUrl"))}">${ic("copy")}${t("ai.copy")}</button></div>
@@ -95,11 +113,29 @@ export function mountAiConnect(slot: HTMLElement, onDevicesChanged: () => void) 
           <div class="dev-actions"><button type="button" id="ai-code" class="primary small">${t("ai.codeIssue")}</button>
             <button type="button" id="ai-token" class="ghost small">${t("ai.tokenBtn")}</button></div>
           <p class="muted tiny">${t("ai.manage")}</p>`
-        : `<p class="muted small">${t("ai.off")}</p><pre class="ai-mono ai-env">DRIVELENS_MCP=on</pre>`}
+        : `<p class="muted small">${t("ai.off")}</p>`}
+        ${note ? `<p class="muted tiny">${esc(note)}</p>` : ""}
+        <p class="muted tiny" id="ai-msg" aria-live="polite">${esc(msg)}</p>
       </div>`;
-    if (!on) return;
-    slot.querySelector<HTMLElement>("#ai-copy-url")!.onclick = e => void copy(mcpUrl(), e.currentTarget as HTMLElement);
-    slot.querySelector<HTMLElement>("#ai-code")!.onclick = () => aiSheet("code", onDevicesChanged);
-    slot.querySelector<HTMLElement>("#ai-token")!.onclick = () => aiSheet("token", onDevicesChanged);
+      const box = slot.querySelector<HTMLInputElement>("#ai-on")!;
+      box.onchange = async () => {
+        const want = box.checked;
+        box.disabled = true; box.closest(".nt-switch")?.classList.toggle("on", want);
+        slot.querySelector<HTMLElement>("#ai-msg")!.textContent = t("rp.saving");
+        try {
+          const res = await api<SettingsResp>("/api/settings", "PUT", { mcp: { enabled: want } });
+          if (res.mcp) state = res.mcp;
+          setServerMcp(state.enabled);
+          if (slot.isConnected) render();
+        } catch (e) {
+          if (slot.isConnected) render((e as Error).message);
+        }
+      };
+      if (!on) return;
+      slot.querySelector<HTMLElement>("#ai-copy-url")!.onclick = e => void copy(mcpUrl(), e.currentTarget as HTMLElement);
+      slot.querySelector<HTMLElement>("#ai-code")!.onclick = () => aiSheet("code", onDevicesChanged);
+      slot.querySelector<HTMLElement>("#ai-token")!.onclick = () => aiSheet("token", onDevicesChanged);
+    };
+    render();
   });
 }
