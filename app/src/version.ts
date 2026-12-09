@@ -7,12 +7,14 @@ export const APP_VERSION: string = __APP_VERSION__;
 /** Lowest API level this app works with at all (split home endpoints). */
 export const MIN_API_LEVEL = 3;
 /** Per-feature levels (see API_LEVEL in api/src/main.rs). */
-export const FEATURE_LEVEL = { chargePower: 4, costs: 5, report: 6, journeys: 8, dismiss: 9, paging: 10, journey2: 11, insights: 12, push: 13, tmHealth: 14, devices: 15, driveSearch: 16, tpms: 16, vampire: 17, chargingCost: 18, batteryTrend: 19, yearReview: 20, tpmsHistory: 21, placeCategory: 22, timeline: 23, places: 24, reposition: 25 } as const;
+export const FEATURE_LEVEL = { chargePower: 4, costs: 5, report: 6, journeys: 8, dismiss: 9, paging: 10, journey2: 11, insights: 12, push: 13, tmHealth: 14, devices: 15, driveSearch: 16, tpms: 16, vampire: 17, chargingCost: 18, batteryTrend: 19, yearReview: 20, tpmsHistory: 21, placeCategory: 22, timeline: 23, places: 24, reposition: 25, mcp: 26 } as const;
 export type Feature = keyof typeof FEATURE_LEVEL;
 /** Server release that introduced each level (for messages). */
-const LEVEL_VERSION: Record<number, string> = { 3: "0.3.1", 4: "0.3.2", 5: "0.4.0", 6: "0.5.0", 7: "0.5.1", 8: "0.6.0", 9: "0.6.1", 10: "0.6.2", 11: "0.7.0", 12: "0.9.0", 13: "0.12.0", 14: "0.13.0", 15: "0.14.0", 16: "0.15.0", 17: "0.16.0", 18: "0.16.0", 19: "0.16.0", 20: "0.16.0", 21: "0.16.0", 22: "0.17.0", 23: "0.18.0", 24: "0.18.0", 25: "0.19.0" };
+const LEVEL_VERSION: Record<number, string> = { 3: "0.3.1", 4: "0.3.2", 5: "0.4.0", 6: "0.5.0", 7: "0.5.1", 8: "0.6.0", 9: "0.6.1", 10: "0.6.2", 11: "0.7.0", 12: "0.9.0", 13: "0.12.0", 14: "0.13.0", 15: "0.14.0", 16: "0.15.0", 17: "0.16.0", 18: "0.16.0", 19: "0.16.0", 20: "0.16.0", 21: "0.16.0", 22: "0.17.0", 23: "0.18.0", 24: "0.18.0", 25: "0.19.0", 26: "0.20.0" };
 
-export interface ServerInfo { state: "ok" | "legacy" | "unreachable" | "unknown"; version: string | null; level: number | null }
+export interface ServerInfo { state: "ok" | "legacy" | "unreachable" | "unknown"; version: string | null; level: number | null;
+  /** api_level 26: the MCP endpoint is on (DRIVELENS_MCP=on); null = not reported */
+  mcp?: boolean | null }
 let info: ServerInfo = { state: "unknown", version: null, level: null };
 const listeners: (() => void)[] = [];
 export const serverInfo = () => info;
@@ -36,13 +38,13 @@ async function doCheck(): Promise<ServerInfo> {
     const res = await fetch(s.apiUrl.replace(/\/+$/, "") + "/health", { cache: "no-store", signal: ctl.signal }).finally(() => clearTimeout(t));
     if (!res.ok) throw new Error(String(res.status));
     const text = await res.text();
-    let j: { version?: unknown; api_level?: unknown } | null = null;
+    let j: { version?: unknown; api_level?: unknown; mcp?: unknown } | null = null;
     try { j = JSON.parse(text); } catch { /* legacy "ok" */ }
     info = j && typeof j.api_level === "number"
-      ? { state: "ok", version: typeof j.version === "string" ? j.version : null, level: j.api_level }
+      ? { state: "ok", version: typeof j.version === "string" ? j.version : null, level: j.api_level, mcp: typeof j.mcp === "boolean" ? j.mcp : null }
       : { state: "legacy", version: null, level: LEGACY_LEVEL };
   } catch {
-    info = { state: "unreachable", version: info.version, level: info.level };
+    info = { state: "unreachable", version: info.version, level: info.level, mcp: info.mcp };
   }
   listeners.forEach(f => { try { f(); } catch { /* ignore */ } });
   return info;

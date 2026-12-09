@@ -724,6 +724,18 @@ table.split { width: 100%; font-size: 13px; margin-top: 10px; border-collapse: c
 .pair-steps { margin: 12px 0 6px; padding-left: 20px; line-height: 1.6; color: var(--text-2); }
 .pair-steps code { font-family: var(--mono); overflow-wrap: anywhere; }
 #pd-new { margin-top: 10px; }
+/* Settings › Connect AI assistant (api_level 26) */
+.ai-card { cursor: default; padding: 12px 0 0; }
+.ai-card > p, .ai-card > .ai-url, .ai-card > pre { margin-left: 14px; margin-right: 14px; }
+.ai-card > p { margin-top: 0; }
+.ai-card .dev-actions { margin-top: 4px; }
+.ai-url { display: flex; align-items: center; gap: 8px; padding: 8px 10px; margin-bottom: 8px; border: 1px solid var(--line-2); border-radius: var(--r-sm, 8px); background: var(--sub); }
+.ai-url code { flex: 1; min-width: 0; font-family: var(--mono); font-size: 13px; overflow-wrap: anywhere; }
+.ai-url button, .ai-sheet button.ghost.small { display: inline-flex; align-items: center; gap: 4px; }
+.ai-url button svg, .ai-sheet button.ghost.small svg { width: 15px; height: 15px; }
+.ai-mono { font-family: var(--mono); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.ai-sheet textarea { width: 100%; resize: none; margin-top: 4px; overflow-wrap: anywhere; }
+.ai-env { padding: 8px 10px; margin-bottom: 14px; border: 1px solid var(--line-2); border-radius: var(--r-sm, 8px); background: var(--sub); user-select: all; -webkit-user-select: all; }
 #pd-new[hidden], .pair-sheet [hidden] { display: none; }
 .primary.danger { background: var(--red); color: #fff; }
 .primary.danger:hover:not(:disabled) { background: color-mix(in srgb, var(--red) 88%, var(--text)); }
