@@ -145,7 +145,7 @@ function rowHTML(d: Device) {
 }
 
 /** Whether this session may manage devices: server ≥ 0.14.0 with device auth, and not a read-only device. Demo: yes. */
-async function manageable(): Promise<Me | null> {
+export async function manageable(): Promise<Me | null> {
   await serverReady();
   if (lacks("devices")) return null;
   const s = loadSettings();

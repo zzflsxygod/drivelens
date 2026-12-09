@@ -41,6 +41,7 @@ import { checkServer, serverReady, onServerInfo, serverInfo, globalBanner, lacks
 import { api, setAlias, resetAlias, setCategory, resetCategory, CHARGE_KINDS, type ChargeKind, setCost, resetCost, fmtMoney, defaultCurrency, CURRENCIES, loadSettings, realServer, type Theme, type LabelLang, saveSettings, SIGNED_OUT_EVENT, Car, Charge, ChargePoint, Drive, PathPoint } from "./api";
 import { canWrite, saveConnection, forgetServer, isLeaving, initDeviceAuth, onMeChange, revokeOldDevice } from "./auth";
 import { mountDevices, signOutCardHTML, bindSignOut, thisDeviceText } from "./devices";
+import { mountAiConnect } from "./ai";
 import { installGuideUrl, RELEASES_URL, ISSUES_URL, SOURCE_URL, THIRD_PARTY_URL } from "./links";
 
 const view = document.getElementById("view")!;
@@ -509,6 +510,7 @@ function showSettings() {
     <div id="pwa-slot"></div>
     ${serverSectionHTML(s.apiUrl || "")}
     <div id="dev-slot"></div>
+    <div id="ai-slot"></div>
     ${signOutCardHTML()}
     ${aboutCardHTML()}
     ${supportCardHTML()}`;
@@ -516,6 +518,7 @@ function showSettings() {
   void mountRepositionSettings(document.getElementById("repos-slot")!);
   mountNotifications(document.getElementById("notify-slot")!);
   mountDevices(document.getElementById("dev-slot")!, leftServer);
+  mountAiConnect(document.getElementById("ai-slot")!, () => mountDevices(document.getElementById("dev-slot")!, leftServer));
   bindSignOut(leftServer);
   (document.getElementById("srv-check") as HTMLElement).onclick = () => { document.getElementById("srv-ver")!.textContent = t("common.checking"); checkServer().then(paintServerHead); };
   bindServerSection(!!(s.apiUrl && s.token));

@@ -166,11 +166,12 @@ const err = (status: number, error: string): Res => ({ status, body: { error } }
 
 /** /health: public shape. /api/health: the authenticated shape of health_full() in api/src/main.rs (database + feature flags). */
 function health() {
-  return { status: "ok", version: DEMO_SERVER_VERSION, api_level: DEMO_API_LEVEL };
+  // api_level 26: the demo server pretends DRIVELENS_MCP=on, so Settings › Connect AI assistant can be tried
+  return { status: "ok", version: DEMO_SERVER_VERSION, api_level: DEMO_API_LEVEL, ...(DEMO_API_LEVEL >= 26 ? { mcp: true } : {}) };
 }
 function healthFull() {
   // web_push stays false: /api/push/* is not mocked (notifications are simulated in the app, see notify.ts)
-  return { ...health(), database: true, manual_costs: true, journeys: true, suggestion_dismissal: true, journey_cover: true, weather: true, web_push: false };
+  return { ...health(), database: true, manual_costs: true, journeys: true, suggestion_dismissal: true, journey_cover: true, weather: true, web_push: false, ...(DEMO_API_LEVEL >= 26 ? { mcp_oauth: true } : {}) };
 }
 const cars = () => [{ id: DEMO_CAR_ID, name: db.car.name, model: db.car.model, marketing_name: db.car.marketing_name, vin: db.car.vin, efficiency: db.car.efficiency }];
 
@@ -1109,6 +1110,8 @@ function demoDevices(): DDevice[] {
     { id: DEMO_DEVICE, name: "Demo phone", scope: "full", created_via: "owner_key", created_at: TS(now - 40 * d), expires_at: null, last_used_at: TS(now), last_ip: "192.0.2.10", user_agent: "Demo", current: true },
     { id: 2, name: "Mac · Safari", scope: "full", created_via: "pairing", created_at: TS(now - 25 * d), expires_at: null, last_used_at: TS(now - 3 * 3600e3), last_ip: "192.0.2.24", user_agent: "Demo", current: false },
     { id: 3, name: "iPad · Safari", scope: "read", created_via: "pairing", created_at: TS(now - 9 * d), expires_at: TS(now + 21 * d), last_used_at: TS(now - 2 * d), last_ip: "198.51.100.7", user_agent: "Demo", current: false },
+    // api_level 26: an AI assistant connected through MCP OAuth (a read-only device named "<client> (MCP)")
+    ...(DEMO_API_LEVEL >= 26 ? [{ id: 4, name: "Claude (MCP)", scope: "read" as const, created_via: "pairing" as const, created_at: TS(now - 3 * d), expires_at: TS(now + 87 * d), last_used_at: TS(now - 5 * 3600e3), last_ip: "203.0.113.50", user_agent: "Demo", current: false }] : []),
   ];
 }
 const devName = (v: unknown) => { const n = String(v ?? "").replace(/[\u0000-\u001f\u007f]/g, "").trim(); return n && [...n].length <= 60 ? n : null; };
@@ -1134,6 +1137,15 @@ function auth(M: string, p: string, q: URLSearchParams, B: Record<string, unknow
     if (!scope) return bad(400, "invalid_scope", "scope must be \"full\" or \"read\"");
     return { status: 201, body: { code: "7KQ2-M9XD", expires_at: TS(Date.now() + 600e3) } };
   }
-  if (p === "/api/auth/pair" && M === "POST") return bad(400, "invalid_code", "invalid or expired pairing code");
+  if (p === "/api/auth/pair" && M === "POST") {
+    // only the demo code works (Settings › Connect AI assistant redeems it for a read-only token); kept in memory only
+    if (String(B.code ?? "").toUpperCase() !== "7KQ2-M9XD") return bad(400, "invalid_code", "invalid or expired pairing code");
+    const n = devName(B.name); if (!n) return bad(400, "invalid_name", "name must be 1-60 characters");
+    const now = Date.now();
+    const dev: DDevice = { id: Math.max(0, ...list.map(x => x.id)) + 1, name: n, scope: "read", created_via: "pairing", created_at: TS(now), expires_at: null,
+      last_used_at: null, last_ip: null, user_agent: "Demo", current: false };
+    devs = [...list, dev];
+    return { status: 201, body: { token: "dlt_DEMO-not-a-real-token-0000000000000000000", device: dev } };
+  }
   return err(404, "not found");
 }
