@@ -40,6 +40,17 @@ for f in app/src-tauri/tauri.conf.json app/src-tauri/Cargo.toml; do
 done
 [ -z "$(git status --porcelain)" ] || { echo "working tree not clean"; exit 1; }
 
+# Preflight: the release pushes a branch and a tag with git and talks to GitHub with gh. Check both credentials now,
+# before anything is pushed or waited for (also with --dry-run), instead of failing (or hanging) halfway through.
+# GIT_TERMINAL_PROMPT=0 makes a missing credential helper fail at once instead of prompting for a username.
+[ "$(gh api 'repos/{owner}/{repo}' -q .permissions.push 2>/dev/null)" = true ] \
+  || { echo "gh is not signed in or cannot write to this repository — run: gh auth login (or check the token scopes)"; exit 1; }
+if ! out=$(GIT_TERMINAL_PROMPT=0 git push --dry-run --porcelain origin "HEAD:refs/heads/release-preflight/$TAG" 2>&1); then
+  echo "$out" | sed 's/^/   git: /'
+  echo "git cannot push to origin — set up git credentials first (for HTTPS: gh auth setup-git), then re-run"
+  exit 1
+fi
+
 git fetch -q origin main "refs/tags/$TAG:refs/tags/$TAG" 2>/dev/null || git fetch -q origin main
 if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
   SHA=$(git rev-list -n1 "$TAG")
@@ -104,7 +115,18 @@ fi
 if [ "$NATIVE_BUILDS" = 1 ]; then echo "== 3. tag $TAG and wait for the Web, Windows (draft release) + Android builds"
 else echo "== 3. tag $TAG and wait for the Web build (Windows/Android paused: NATIVE_BUILDS=0 in scripts/release.conf)"; fi
 git rev-parse -q --verify "refs/tags/$TAG" >/dev/null || git tag "$TAG" "$SHA"
-git push -q origin "$TAG" 2>/dev/null || true
+# No `|| true`: re-pushing a tag the remote already has at the same commit succeeds ("Everything up-to-date"),
+# so a failure here is real (credentials, or the remote tag points elsewhere) and waiting for web.yml is pointless.
+if ! GIT_TERMINAL_PROMPT=0 git push -q origin "refs/tags/$TAG"; then
+  echo "   pushing tag $TAG failed (see the git error above) — not waiting for the Web build."
+  echo "   Check git credentials (for HTTPS: gh auth setup-git) and whether origin already has $TAG at another commit"
+  echo "   (git ls-remote origin refs/tags/$TAG), then re-run."
+  exit 1
+fi
+REMOTE_TAG=$(git ls-remote origin "refs/tags/$TAG^{}" | cut -f1)
+[ -n "$REMOTE_TAG" ] || REMOTE_TAG=$(git ls-remote origin "refs/tags/$TAG" | cut -f1)
+[ "$REMOTE_TAG" = "$SHA" ] || { echo "   origin has $TAG at ${REMOTE_TAG:-nothing}, expected $SHA — not continuing"; exit 1; }
+echo "   pushed $TAG ($(git rev-parse --short "$SHA"))"
 wait_run web.yml "$TAG"
 if [ "$NATIVE_BUILDS" = 1 ]; then
   wait_run windows.yml "$TAG"
