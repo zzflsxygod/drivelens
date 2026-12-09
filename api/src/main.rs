@@ -36,6 +36,8 @@ mod auth;
 mod timeline;
 mod places;
 mod repos;
+mod mcp;
+mod oauth;
 
 #[derive(Clone)]
 struct AppState {
@@ -55,6 +57,8 @@ struct AppState {
     auth: Arc<auth::AuthState>,
     /// Per-car TPMS snapshot (5 min TTL); home status refreshes often (see summary::TpmsCache).
     tpms_cache: Arc<summary::TpmsCache>,
+    /// DRIVELENS_MCP=on: /mcp and the OAuth endpoints are served (api_level 26, see mcp.rs / oauth.rs)
+    mcp: bool,
 }
 
 /// Is the optional manual-cost table available? Re-checked until it appears, so a table that
@@ -409,8 +413,8 @@ pub(crate) fn charge_select(costs: bool, al: &str) -> String {
 
 /// Bump when endpoints are added or changed (the app gates features on it).
 /// 3 = split home endpoints (v0.3.1) · 4 = charge power_kw (v0.3.2) · 5 = manual costs (v0.4.0)
-/// 6 = monthly report (v0.5.0) · 7 = JSON /health with version (v0.5.1) · 8 = journeys (v0.6.0) · 9 = dismiss suggestions (v0.6.1) · 10 = keyset paging + /cars/:id/months (v0.6.2) · 11 = journey cover, weather, speed bands (v0.7.0) · 12 = battery degradation, report footprint + 12-month trends (v0.9.0) · 13 = web push (v0.12.0) · 14 = TeslaMate-identical battery health, /battery `tm` (v0.13.0) · 15 = device auth: /api/auth/*, device tokens, pairing codes, read-only devices (v0.14.0) · 16 = place search (drives/journeys q) + car status TPMS (v0.15.0) · 17 = vampire drain parked SoC/range stats + optional push alert (unreleased) · 18 = charging cost stats: cross-month ¥/kWh, ¥/100 km, home/SuC/other (unreleased) · 19 = battery health trend rates/projections/spark on /battery `tm.trend` (unreleased) · 20 = year in review annual totals/highlights/YoY (unreleased) · 21 = TPMS history chart over positions (unreleased) · 22 = per-place charge category override: /api/addresses/categories, /api/addresses/:id/category, charge detail `category` / `charge_kind` (v0.17.0) · 23 = day timeline: /cars/:id/timeline (drive / charge / awake / asleep / offline segments of one local day) (unreleased) · 24 = frequent places: /cars/:id/places (arrivals, stay time, charges per address) + `address_id` filter on /drives and /charges (v0.18.0) · 25 = repositioning: /api/settings (shared thresholds), drive `reposition_of` / `repositions`, places merged by alias / geofence with `address_ids`, `address_ids` filter on /drives and /charges, counts without repositionings (unreleased)
-pub(crate) const API_LEVEL: u32 = 25;
+/// 6 = monthly report (v0.5.0) · 7 = JSON /health with version (v0.5.1) · 8 = journeys (v0.6.0) · 9 = dismiss suggestions (v0.6.1) · 10 = keyset paging + /cars/:id/months (v0.6.2) · 11 = journey cover, weather, speed bands (v0.7.0) · 12 = battery degradation, report footprint + 12-month trends (v0.9.0) · 13 = web push (v0.12.0) · 14 = TeslaMate-identical battery health, /battery `tm` (v0.13.0) · 15 = device auth: /api/auth/*, device tokens, pairing codes, read-only devices (v0.14.0) · 16 = place search (drives/journeys q) + car status TPMS (v0.15.0) · 17 = vampire drain parked SoC/range stats + optional push alert (unreleased) · 18 = charging cost stats: cross-month ¥/kWh, ¥/100 km, home/SuC/other (unreleased) · 19 = battery health trend rates/projections/spark on /battery `tm.trend` (unreleased) · 20 = year in review annual totals/highlights/YoY (unreleased) · 21 = TPMS history chart over positions (unreleased) · 22 = per-place charge category override: /api/addresses/categories, /api/addresses/:id/category, charge detail `category` / `charge_kind` (v0.17.0) · 23 = day timeline: /cars/:id/timeline (drive / charge / awake / asleep / offline segments of one local day) (unreleased) · 24 = frequent places: /cars/:id/places (arrivals, stay time, charges per address) + `address_id` filter on /drives and /charges (v0.18.0) · 25 = repositioning: /api/settings (shared thresholds), drive `reposition_of` / `repositions`, places merged by alias / geofence with `address_ids`, `address_ids` filter on /drives and /charges, counts without repositionings (v0.19.0) · 26 = MCP server: /mcp (read-only tools, DRIVELENS_MCP=on), OAuth for MCP clients (/.well-known/oauth-*, /oauth/*), `mcp` on /health (unreleased)
+pub(crate) const API_LEVEL: u32 = 26;
 
 /// Unauthenticated and DB-free (cheap; also used as the container health/version probe).
 /// {items, next_cursor} when ?paged=true, else the plain array (old clients).
@@ -458,8 +462,8 @@ async fn car_months(State(s): State<AppState>, Path(id): Path<i64>, Query(p): Qu
     })
 }
 
-async fn health() -> Json<serde_json::Value> {
-    Json(serde_json::json!({"status": "ok", "version": env!("CARGO_PKG_VERSION"), "api_level": API_LEVEL}))
+async fn health(State(s): State<AppState>) -> Json<serde_json::Value> {
+    Json(serde_json::json!({"status": "ok", "version": env!("CARGO_PKG_VERSION"), "api_level": API_LEVEL, "mcp": s.mcp}))
 }
 
 /// Authenticated variant: also checks the database connection.
@@ -471,7 +475,8 @@ async fn health_full(State(s): State<AppState>) -> Response {
         "journeys": journey::tables_ok(&s).await.unwrap_or(false),
         "suggestion_dismissal": journey::dismiss_ok(&s).await.unwrap_or(false),
         "journey_cover": phase2::cover_ok(&s).await.unwrap_or(false), "weather": phase2::weather_ok(&s).await.unwrap_or(false),
-        "web_push": push::push_ok(&s).await.unwrap_or(false)}))).into_response()
+        "web_push": push::push_ok(&s).await.unwrap_or(false),
+        "mcp": s.mcp, "mcp_oauth": s.mcp && oauth::tables_ok(&s).await}))).into_response()
 }
 
 async fn list_cars(State(s): State<AppState>) -> ApiResult<Vec<Car>> {
@@ -938,7 +943,7 @@ mod auth_tests {
         AppState { db, costs_ok: Arc::new(Default::default()), journeys_ok: Arc::new(Default::default()), dismiss_ok: Arc::new(Default::default()),
             cover_ok: Arc::new(Default::default()), weather_ok: Arc::new(Default::default()), push_ok: Arc::new(Default::default()),
             vapid: Arc::new(Default::default()), http: push::push_client().unwrap(), auth: Arc::new(a),
-            tpms_cache: Arc::new(summary::TpmsCache::new()) }
+            tpms_cache: Arc::new(summary::TpmsCache::new()), mcp: true }
     }
     /// The real router, with a lazy (never connected) pool: only routes that need no database are reached.
     fn real_app(a: auth::AuthState) -> Router {
@@ -1089,6 +1094,221 @@ mod auth_tests {
         assert_eq!(send(&app, "GET", "/api/cars", Some(&t1), None).await.0, StatusCode::UNAUTHORIZED);
     }
 
+
+    async fn raw(app: &Router, method: &str, path: &str, hdrs: &[(&str, &str)], body: Option<String>) -> (StatusCode, axum::http::HeaderMap, String) {
+        use tower::ServiceExt;
+        let mut b = axum::http::Request::builder().method(method).uri(path).header("host", "drivelens.example.com").header("user-agent", "mcp-test");
+        for (k, v) in hdrs { b = b.header(*k, *v); }
+        let mut r = b.body(body.map_or(axum::body::Body::empty(), axum::body::Body::from)).unwrap();
+        r.extensions_mut().insert(axum::extract::ConnectInfo::<std::net::SocketAddr>("10.9.0.1:1".parse().unwrap()));
+        let res = app.clone().oneshot(r).await.unwrap();
+        let (st, h) = (res.status(), res.headers().clone());
+        let bytes = axum::body::to_bytes(res.into_body(), 1 << 22).await.unwrap();
+        (st, h, String::from_utf8_lossy(&bytes).into_owned())
+    }
+    async fn rpc(app: &Router, token: &str, hdrs: &[(&str, &str)], body: serde_json::Value) -> (StatusCode, serde_json::Value) {
+        let auth = format!("Bearer {token}");
+        let mut h = vec![("authorization", auth.as_str()), ("content-type", "application/json"), ("accept", "application/json, text/event-stream")];
+        h.extend_from_slice(hdrs);
+        let (st, _, b) = raw(app, "POST", "/mcp", &h, Some(body.to_string())).await;
+        (st, serde_json::from_str(&b).unwrap_or(serde_json::Value::Null))
+    }
+
+    /// /mcp protocol and auth rules that need no database (device tokens in memory).
+    #[tokio::test]
+    async fn mcp_protocol_and_auth() {
+        const OWNER: &str = "owner-key-0123456789abcdefghijklmnop";
+        const READ: &str = "dlt_RRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRRR";
+        const FULL: &str = "dlt_FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF";
+        let mk = || { let a = auth::AuthState::for_tests(OWNER, auth::OwnerKeyMode::Full, true);
+            a.add_test_device(READ, 7, auth::Scope::Read, None); a.add_test_device(FULL, 8, auth::Scope::Full, None); real_app(a) };
+        let app = mk();
+        // unauthenticated: 401 + resource metadata pointer (starts OAuth)
+        let (st, h, _) = raw(&app, "POST", "/mcp", &[("content-type", "application/json")], Some("{}".into())).await;
+        assert_eq!(st, StatusCode::UNAUTHORIZED);
+        let www = h.get("www-authenticate").unwrap().to_str().unwrap();
+        assert!(www.contains("resource_metadata=\"https://drivelens.example.com/.well-known/oauth-protected-resource/mcp\""), "{www}");
+        let init = serde_json::json!({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "t", "version": "1"}}});
+        assert_eq!(rpc(&app, OWNER, &[], init.clone()).await.0, StatusCode::UNAUTHORIZED, "owner key refused");
+        assert_eq!(rpc(&app, FULL, &[], init.clone()).await.0, StatusCode::FORBIDDEN, "full device refused");
+        assert_eq!(rpc(&app, "dlt_nopenopenopenopenopenopenopenopenopenopenope", &[], init.clone()).await.0, StatusCode::UNAUTHORIZED);
+        // legacy handshake
+        let (st, v) = rpc(&app, READ, &[], init).await;
+        assert_eq!(st, StatusCode::OK, "{v}");
+        assert_eq!(v["result"]["protocolVersion"], "2025-06-18");
+        assert_eq!(v["result"]["serverInfo"]["name"], "drivelens");
+        let (st, _, b) = raw(&app, "POST", "/mcp", &[("authorization", &format!("Bearer {READ}")), ("mcp-protocol-version", "2025-06-18")],
+            Some(r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#.into())).await;
+        assert_eq!((st, b.as_str()), (StatusCode::ACCEPTED, ""));
+        let (st, v) = rpc(&app, READ, &[("mcp-protocol-version", "2025-06-18")], serde_json::json!({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})).await;
+        assert_eq!(st, StatusCode::OK);
+        let tools = v["result"]["tools"].as_array().unwrap();
+        assert!(tools.iter().any(|t| t["name"] == "list_drives") && tools.iter().all(|t| t["annotations"]["readOnlyHint"] == true));
+        assert!(v["result"].get("resultType").is_none(), "legacy results stay as they were");
+        // modern (2026-07-28): per-request _meta, headers must match the body
+        let meta = serde_json::json!({"io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": {}});
+        let disc = serde_json::json!({"jsonrpc": "2.0", "id": "d", "method": "server/discover", "params": {"_meta": meta}});
+        let (st, v) = rpc(&app, READ, &[("mcp-protocol-version", "2026-07-28"), ("mcp-method", "server/discover")], disc.clone()).await;
+        assert_eq!(st, StatusCode::OK, "{v}");
+        assert_eq!(v["result"]["resultType"], "complete");
+        assert_eq!(v["result"]["supportedVersions"][0], "2026-07-28");
+        assert_eq!(v["result"]["_meta"]["io.modelcontextprotocol/serverInfo"]["name"], "drivelens");
+        let (st, v) = rpc(&app, READ, &[("mcp-protocol-version", "2026-07-28"), ("mcp-method", "tools/list")], disc.clone()).await;
+        assert_eq!((st, v["error"]["code"].as_i64()), (StatusCode::BAD_REQUEST, Some(-32020)), "Mcp-Method mismatch");
+        let call = serde_json::json!({"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "nope", "arguments": {}, "_meta": meta}});
+        let (st, v) = rpc(&app, READ, &[("mcp-protocol-version", "2026-07-28"), ("mcp-method", "tools/call"), ("mcp-name", "list_cars")], call.clone()).await;
+        assert_eq!((st, v["error"]["code"].as_i64()), (StatusCode::BAD_REQUEST, Some(-32020)), "Mcp-Name mismatch");
+        let (st, v) = rpc(&app, READ, &[("mcp-protocol-version", "2026-07-28"), ("mcp-method", "tools/call"), ("mcp-name", "=?base64?bm9wZQ==?=")], call).await;
+        assert_eq!((st, v["error"]["code"].as_i64()), (StatusCode::OK, Some(-32602)), "base64 Mcp-Name decoded; unknown tool");
+        let (st, v) = rpc(&app, READ, &[("mcp-protocol-version", "1900-01-01")], serde_json::json!({"jsonrpc": "2.0", "id": 4, "method": "tools/list"})).await;
+        assert_eq!((st, v["error"]["code"].as_i64()), (StatusCode::BAD_REQUEST, Some(-32022)));
+        assert_eq!(v["error"]["data"]["supported"][0], "2026-07-28");
+        let (st, v) = rpc(&app, READ, &[("mcp-protocol-version", "2026-07-28"), ("mcp-method", "nope/nope")],
+            serde_json::json!({"jsonrpc": "2.0", "id": 5, "method": "nope/nope", "params": {"_meta": meta}})).await;
+        assert_eq!((st, v["error"]["code"].as_i64()), (StatusCode::NOT_FOUND, Some(-32601)));
+        // bad origin, GET stream
+        let (st, _, _) = raw(&app, "POST", "/mcp", &[("authorization", &format!("Bearer {READ}")), ("origin", "https://evil.example.net")], Some("{}".into())).await;
+        assert_eq!(st, StatusCode::FORBIDDEN);
+        assert_eq!(raw(&app, "GET", "/mcp", &[("authorization", &format!("Bearer {READ}"))], None).await.0, StatusCode::METHOD_NOT_ALLOWED);
+        // discovery documents
+        let (st, _, b) = raw(&app, "GET", "/.well-known/oauth-protected-resource/mcp", &[], None).await;
+        let v: serde_json::Value = serde_json::from_str(&b).unwrap();
+        assert_eq!((st, v["resource"].as_str(), v["authorization_servers"][0].as_str()),
+            (StatusCode::OK, Some("https://drivelens.example.com/mcp"), Some("https://drivelens.example.com")));
+        let (_, _, b) = raw(&app, "GET", "/.well-known/oauth-authorization-server", &[], None).await;
+        let v: serde_json::Value = serde_json::from_str(&b).unwrap();
+        assert_eq!(v["code_challenge_methods_supported"][0], "S256");
+        assert_eq!(v["registration_endpoint"], "https://drivelens.example.com/oauth/register");
+        // off: 404 everywhere, the rest of the API unchanged
+        let a = auth::AuthState::for_tests(OWNER, auth::OwnerKeyMode::Full, true);
+        a.add_test_device(READ, 7, auth::Scope::Read, None);
+        let mut st_off = test_state(PgPoolOptions::new().connect_lazy("postgres://nobody@127.0.0.1:1/none").unwrap(), a);
+        st_off.mcp = false;
+        let off = router(st_off);
+        for (m, p) in [("POST", "/mcp"), ("GET", "/.well-known/oauth-protected-resource"), ("GET", "/.well-known/oauth-authorization-server"),
+                       ("POST", "/oauth/register"), ("GET", "/oauth/authorize"), ("POST", "/oauth/token")] {
+            assert_eq!(raw(&off, m, p, &[("authorization", &format!("Bearer {READ}"))], None).await.0, StatusCode::NOT_FOUND, "{m} {p}");
+        }
+        let (_, _, b) = raw(&off, "GET", "/health", &[], None).await;
+        assert!(b.contains("\"mcp\":false"), "{b}");
+    }
+
+    /// Full OAuth flow against a throwaway database: register → authorize page → read-only pairing code → code →
+    /// token (PKCE) → /mcp tools → refresh rotation → revoke the device.
+    #[tokio::test]
+    async fn db_mcp_oauth_flow() {
+        let Ok(url) = std::env::var("DRIVELENS_TEST_DATABASE_URL") else { eprintln!("db_mcp_oauth_flow skipped: DRIVELENS_TEST_DATABASE_URL is not set"); return };
+        let db = test_db(&url).await;
+        oauth::try_migrate(&db).await;
+        oauth::try_migrate(&db).await;   // idempotent
+        let key = "test-owner-key-mcp-0123456789abcdef";
+        let a = auth::AuthState::init(db.clone(), key, auth::OwnerKeyMode::Full).await;
+        let state = test_state(db.clone(), a);
+        assert!(oauth::tables_ok(&state).await);
+        let app = router(state.clone());
+        let json_of = |b: &str| serde_json::from_str::<serde_json::Value>(b).unwrap_or(serde_json::Value::Null);
+        // DCR
+        let (st, _, b) = raw(&app, "POST", "/oauth/register", &[("content-type", "application/json")],
+            Some(r#"{"redirect_uris":["http://evil.example.net/cb"],"client_name":"x"}"#.into())).await;
+        assert_eq!(st, StatusCode::BAD_REQUEST, "{b}");
+        let (st, _, b) = raw(&app, "POST", "/oauth/register", &[("content-type", "application/json")],
+            Some(r#"{"redirect_uris":["https://claude.ai/api/mcp/auth_callback"],"client_name":"Test Client","token_endpoint_auth_method":"none"}"#.into())).await;
+        assert_eq!(st, StatusCode::CREATED, "{b}");
+        let client = json_of(&b)["client_id"].as_str().unwrap().to_string();
+        let verifier = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
+        let challenge = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM";
+        let qs = format!("response_type=code&client_id={client}&redirect_uri=https%3A%2F%2Fclaude.ai%2Fapi%2Fmcp%2Fauth_callback&code_challenge={challenge}&code_challenge_method=S256&state=st4te&scope=read&resource=https%3A%2F%2Fdrivelens.example.com%2Fmcp");
+        let (st, h, b) = raw(&app, "GET", &format!("/oauth/authorize?{qs}"), &[("accept-language", "zh-CN")], None).await;
+        assert_eq!(st, StatusCode::OK, "{b}");
+        assert!(b.contains("Test Client") && b.contains("claude.ai") && b.contains("连接码"), "{b}");
+        assert_eq!(h.get("x-frame-options").unwrap(), "DENY");
+        assert!(h.get("content-security-policy").unwrap().to_str().unwrap().contains("form-action 'self' https://claude.ai;"), "the redirect after the form post is allowed");
+        // unknown redirect: error page, never a redirect
+        let (st, h, _) = raw(&app, "GET", &format!("/oauth/authorize?response_type=code&client_id={client}&redirect_uri=https%3A%2F%2Fevil.example.net%2F&code_challenge={challenge}&code_challenge_method=S256"), &[], None).await;
+        assert!(st == StatusCode::BAD_REQUEST && h.get("location").is_none());
+        // a full-access code is refused and kept; a wrong code counts as a failure
+        let form = |code: &str| format!("{qs}&code={code}&action=allow");
+        let ct = [("content-type", "application/x-www-form-urlencoded")];
+        let (_, v) = send(&app, "POST", "/api/auth/pairings", Some(key), Some(serde_json::json!({"scope": "full"}))).await;
+        let full = v["code"].as_str().unwrap().to_string();
+        let (st, h, b) = raw(&app, "POST", "/oauth/authorize", &ct, Some(form(&full))).await;
+        assert!(st == StatusCode::OK && h.get("location").is_none() && b.contains("full-access"), "{b}");
+        let (st, _, _) = raw(&app, "POST", "/oauth/authorize", &ct, Some(form("ZZZZ-ZZZZ"))).await;
+        assert_eq!(st, StatusCode::OK);
+        // deny
+        let (st, h, _) = raw(&app, "POST", "/oauth/authorize", &ct, Some(format!("{qs}&action=deny"))).await;
+        assert_eq!(st, StatusCode::FOUND);
+        assert!(h.get("location").unwrap().to_str().unwrap().contains("error=access_denied"));
+        // the read-only code from "Connect AI assistant"
+        let (_, v) = send(&app, "POST", "/api/auth/pairings", Some(key), Some(serde_json::json!({"scope": "read", "device_ttl_days": 30}))).await;
+        let code = v["code"].as_str().unwrap().to_string();
+        let (st, h, b) = raw(&app, "POST", "/oauth/authorize", &ct, Some(form(&code))).await;
+        assert_eq!(st, StatusCode::FOUND, "{b}");
+        let loc = reqwest::Url::parse(h.get("location").unwrap().to_str().unwrap()).unwrap();
+        assert_eq!(loc.host_str(), Some("claude.ai"));
+        let q: std::collections::HashMap<String, String> = loc.query_pairs().into_owned().collect();
+        assert_eq!(q["state"], "st4te");
+        assert_eq!(q["iss"], "https://drivelens.example.com");
+        let auth_code = q["code"].clone();
+        assert_eq!(raw(&app, "POST", "/oauth/authorize", &ct, Some(form(&code))).await.2.contains("XXXX-XXXX"), true, "pairing code used up");
+        // token: wrong verifier fails and burns the code
+        let tok = |c: &str, v: &str| format!("grant_type=authorization_code&code={c}&redirect_uri=https%3A%2F%2Fclaude.ai%2Fapi%2Fmcp%2Fauth_callback&client_id={client}&code_verifier={v}");
+        let (st, h, b) = raw(&app, "POST", "/oauth/token", &ct, Some(tok(&auth_code, verifier))).await;
+        assert_eq!(st, StatusCode::OK, "{b}");
+        assert_eq!(h.get("cache-control").unwrap(), "no-store");
+        let t = json_of(&b);
+        let (access, refresh) = (t["access_token"].as_str().unwrap().to_string(), t["refresh_token"].as_str().unwrap().to_string());
+        assert!(access.starts_with("dlm_") && refresh.starts_with("dlr_") && t["expires_in"] == 3600);
+        let (st, _, b) = raw(&app, "POST", "/oauth/token", &ct, Some(tok(&auth_code, verifier))).await;
+        assert_eq!((st, json_of(&b)["error"].as_str()), (StatusCode::BAD_REQUEST, Some("invalid_grant")), "code is single use");
+        // the device shows up as read-only "Test Client (MCP)" with the code's lifetime
+        let (_, list) = send(&app, "GET", "/api/auth/devices", Some(key), None).await;
+        let dev = list.as_array().unwrap().iter().find(|d| d["name"] == "Test Client (MCP)").unwrap().clone();
+        assert_eq!(dev["scope"], "read");
+        assert!(dev["expires_at"].is_string());
+        // tools over the OAuth token
+        let call = |n: &str, args: serde_json::Value| serde_json::json!({"jsonrpc": "2.0", "id": 9, "method": "tools/call", "params": {"name": n, "arguments": args}});
+        let full_schema = sqlx::query_scalar::<_, bool>("SELECT to_regclass('public.updates') IS NOT NULL").fetch_one(&db).await.unwrap();
+        const FULL_SCHEMA_ONLY: [&str; 3] = ["car_status", "battery_health", "vampire_drain"];
+        for (n, args) in [("list_cars", serde_json::json!({})), ("car_status", serde_json::json!({})), ("list_drives", serde_json::json!({"from": "2000-12-01", "to": "2001-01-31", "tz": "UTC"})),
+                          ("list_charges", serde_json::json!({"limit": 5})), ("get_charge", serde_json::json!({"charge_id": 1})), ("monthly_report", serde_json::json!({"month": "2001-01"})),
+                          ("trends", serde_json::json!({})), ("year_review", serde_json::json!({"year": 2001})), ("battery_health", serde_json::json!({})), ("vampire_drain", serde_json::json!({})),
+                          ("charging_costs", serde_json::json!({})), ("frequent_places", serde_json::json!({})), ("list_journeys", serde_json::json!({})),
+                          ("day_timeline", serde_json::json!({"date": "2001-01-01", "tz": "UTC"}))] {
+            // the minimal fixture lacks the tables the home summary reads (testdata/schema.sql has them)
+            if FULL_SCHEMA_ONLY.contains(&n) && !full_schema { continue; }
+            let (st, v) = rpc(&app, &access, &[("mcp-protocol-version", "2025-11-25")], call(n, args)).await;
+            assert_eq!(st, StatusCode::OK, "{n}: {v}");
+            assert_eq!(v["result"]["isError"], false, "{n}: {v}");
+            let text = v["result"]["content"][0]["text"].as_str().unwrap();
+            for k in ["latitude", "longitude", "\"lat\"", "\"lng\"", "start_lat", "end_lng", "\"vin\""] { assert!(!text.contains(k), "{n} leaks {k}: {text}"); }
+        }
+        // a date range around the newest drive finds it
+        let day: String = sqlx::query_scalar("SELECT to_char(max(start_date), 'YYYY-MM-DD') FROM drives WHERE end_date IS NOT NULL AND car_id = (SELECT id FROM cars ORDER BY display_priority, id LIMIT 1)").fetch_one(&db).await.unwrap();
+        let (_, v) = rpc(&app, &access, &[], call("list_drives", serde_json::json!({"from": day, "to": day, "tz": "UTC"}))).await;
+        let d: serde_json::Value = serde_json::from_str(v["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
+        assert!(d["count"].as_i64().unwrap() >= 1, "{d}");
+        assert!(d["items"].as_array().unwrap().iter().all(|i| i["start_date"].as_str().unwrap().starts_with(&day)), "{d}");
+        let (_, v) = rpc(&app, &access, &[], call("get_drive", serde_json::json!({"drive_id": 999999}))).await;
+        assert_eq!(v["result"]["isError"], true, "not found → tool error: {v}");
+        let (_, v) = rpc(&app, &access, &[], call("list_drives", serde_json::json!({"tz": "Mars/Base"}))).await;
+        assert_eq!(v["result"]["isError"], false, "no dates → tz unused: {v}");
+        let (_, v) = rpc(&app, &access, &[], call("list_drives", serde_json::json!({"from": "2001-01-01", "tz": "Mars/Base"}))).await;
+        assert_eq!(v["result"]["isError"], true, "{v}");
+        // refresh rotates; the old refresh token is gone
+        let rf = |r: &str| format!("grant_type=refresh_token&refresh_token={r}&client_id={client}");
+        let (st, _, b) = raw(&app, "POST", "/oauth/token", &ct, Some(rf(&refresh))).await;
+        assert_eq!(st, StatusCode::OK, "{b}");
+        let access2 = json_of(&b)["access_token"].as_str().unwrap().to_string();
+        assert_eq!(json_of(&raw(&app, "POST", "/oauth/token", &ct, Some(rf(&refresh))).await.2)["error"], "invalid_grant");
+        assert_eq!(rpc(&app, &access2, &[], call("list_cars", serde_json::json!({}))).await.0, StatusCode::OK);
+        // revoking the device ends every token at once
+        assert_eq!(send(&app, "DELETE", &format!("/api/auth/devices/{}", dev["id"]), Some(key), None).await.0, StatusCode::NO_CONTENT);
+        assert_eq!(rpc(&app, &access2, &[], call("list_cars", serde_json::json!({}))).await.0, StatusCode::UNAUTHORIZED);
+        let n: i64 = sqlx::query_scalar("SELECT count(*) FROM drivelens.oauth_tokens WHERE device_id = $1").bind(dev["id"].as_i64().unwrap()).fetch_one(&db).await.unwrap();
+        assert_eq!(n, 0, "tokens deleted with the device");
+    }
+
     /// Every route of the real router: only POST /api/auth/pair is reachable without Authorization.
     #[tokio::test]
     async fn only_pair_is_public() {
@@ -1127,7 +1347,7 @@ mod auth_tests {
         let res = app.oneshot(axum::http::Request::builder().uri("/health").body(axum::body::Body::empty()).unwrap()).await.unwrap();
         assert_eq!(res.status(), StatusCode::OK);
         let body = axum::body::to_bytes(res.into_body(), 1 << 16).await.unwrap();
-        assert!(String::from_utf8_lossy(&body).contains("\"api_level\":25"));
+        assert!(String::from_utf8_lossy(&body).contains(&format!("\"api_level\":{API_LEVEL}")));
     }
 
     /// GET /api/auth/me without device auth: owner, device_auth false, mode full.
@@ -1661,13 +1881,36 @@ fn router(state: AppState) -> Router {
         .route_layer(middleware::from_fn_with_state(state.clone(), auth::middleware))
         .merge(Router::new().route("/auth/pair", post(auth::pair)));
 
+    // MCP + OAuth (api_level 26): public, bearer-token or form based (no cookies), so any origin may call them;
+    // /mcp checks the Origin header itself (DNS rebinding). Answer 404 while DRIVELENS_MCP is off.
+    let mcp = Router::new()
+        .route("/mcp", post(mcp::handle).get(mcp::method_not_allowed).delete(mcp::method_not_allowed))
+        .route("/.well-known/oauth-protected-resource", get(oauth::protected_resource))
+        .route("/.well-known/oauth-protected-resource/mcp", get(oauth::protected_resource))
+        .route("/.well-known/oauth-authorization-server", get(oauth::authorization_server))
+        .route("/.well-known/oauth-authorization-server/mcp", get(oauth::authorization_server))
+        .route("/oauth/register", post(oauth::register))
+        .route("/oauth/authorize", get(oauth::authorize_page).post(oauth::authorize_submit))
+        .route("/oauth/token", post(oauth::token))
+        .route("/oauth/revoke", post(oauth::revoke))
+        .route_layer(middleware::from_fn_with_state(state.clone(), mcp_gate))
+        .layer(CorsLayer::new().allow_origin(Any).allow_methods(Any).allow_headers(Any)
+            .expose_headers([header::WWW_AUTHENTICATE]).max_age(std::time::Duration::from_secs(600)));
+
     Router::new()
         .route("/health", get(health))
         .nest("/api", api)
         .layer(cors_layer())
+        .merge(mcp)
         .layer(tower_http::trace::TraceLayer::new_for_http())
         .with_state(state)
 }
+/// 404 for the MCP / OAuth routes while DRIVELENS_MCP is off (nothing else changes).
+async fn mcp_gate(State(s): State<AppState>, req: Request, next: Next) -> Response {
+    if s.mcp { return next.run(req).await; }
+    (StatusCode::NOT_FOUND, Json(serde_json::json!({"error": "the MCP server is off on this DriveLens server (set DRIVELENS_MCP=on and restart the API)", "code": "mcp_off"}))).into_response()
+}
+
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     tracing_subscriber::fmt()
@@ -1684,12 +1927,17 @@ async fn main() -> anyhow::Result<()> {
 
     let db = PgPoolOptions::new().max_connections(5).connect(&db_url).await?;
     migrate(&db).await?;
+    let mcp = mcp::enabled_from_env();
+    if mcp { oauth::try_migrate(&db).await; }
     let auth = auth::AuthState::init(db.clone(), &token, mode).await;
     let state = AppState { db, costs_ok: Arc::new(Default::default()), journeys_ok: Arc::new(Default::default()), dismiss_ok: Arc::new(Default::default()), cover_ok: Arc::new(Default::default()), weather_ok: Arc::new(Default::default()),
         push_ok: Arc::new(Default::default()), vapid: Arc::new(Default::default()),
         http: push::push_client()?, auth: Arc::new(auth),
-        tpms_cache: Arc::new(summary::TpmsCache::new()) };
+        tpms_cache: Arc::new(summary::TpmsCache::new()), mcp };
     log_features(&state).await;
+    if mcp {
+        tracing::info!("MCP server on: POST /mcp (read-only devices only), OAuth {}", if oauth::tables_ok(&state).await { "available" } else { "NOT available (header tokens only)" });
+    }
     push::spawn(state.clone());
     auth::spawn(state.clone());
     let app = router(state);

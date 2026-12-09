@@ -423,7 +423,7 @@ impl AuthState {
         }
     }
 
-    async fn delay(&self, ms: u64) { if self.slow { tokio::time::sleep(Duration::from_millis(ms)).await; } }
+    pub(crate) async fn delay(&self, ms: u64) { if self.slow { tokio::time::sleep(Duration::from_millis(ms)).await; } }
 
     async fn too_many(&self) -> Response {
         self.delay(1000).await;
@@ -440,14 +440,55 @@ impl AuthState {
         (StatusCode::UNAUTHORIZED, Json(serde_json::json!({"error": "unauthorized"}))).into_response()
     }
 
-    fn pair_blocked(&self, key: &str, now: Instant) -> bool {
+    pub(crate) fn pair_blocked(&self, key: &str, now: Instant) -> bool {
         failures(&self.pair_fails, key, now) >= PAIR_CLIENT_LIMIT || self.pair_global.lock().unwrap().count(now) >= PAIR_GLOBAL_LIMIT
     }
-    fn pair_failed(&self, key: String, now: Instant) {
+    pub(crate) fn pair_failed(&self, key: String, now: Instant) {
         record_failure(&self.pair_fails, key, now);
         self.pair_global.lock().unwrap().add(now);
     }
 }
+
+
+// ---------------- MCP (api_level 26, see mcp.rs) ----------------
+impl AuthState {
+    /// A live device for a `dlt_` token (noting the use, like the middleware). `None` = unknown, revoked or expired.
+    pub(crate) fn mcp_device(&self, token: &str, ip: Option<IpAddr>) -> Option<(i64, Scope)> {
+        match self.device_for(token, ip)? { Principal::Device { id, scope } => Some((id, scope)), Principal::Owner => None }
+    }
+    /// Scope of a live device by id (OAuth access tokens are bound to a device), noting the use.
+    pub(crate) fn mcp_device_by_id(&self, id: i64, ip: Option<IpAddr>) -> Option<Scope> {
+        let now = now_secs();
+        let mut m = self.devices.write().unwrap();
+        let d = m.values_mut().find(|d| d.id == id).filter(|d| d.live(now))?;
+        d.last_used_at = Some(now);
+        if let Some(ip) = ip { d.last_ip = Some(ip.to_string()); }
+        if now - d.flushed_at >= TOUCH_EVERY_SECS {
+            d.flushed_at = now;
+            if let Some(db) = self.db.clone() {
+                let ip = d.last_ip.clone();
+                tokio::spawn(async move {
+                    let _ = sqlx::query("UPDATE drivelens.devices SET last_used_at = now(), last_ip = COALESCE($2, last_ip) WHERE id = $1")
+                        .bind(id).bind(ip).execute(&db).await;
+                });
+            }
+        }
+        Some(d.scope)
+    }
+    /// Failed MCP bearer attempts share the API's per-client failure counter.
+    pub(crate) fn mcp_blocked(&self, key: &str) -> bool { failures(&self.fails, key, Instant::now()) >= FAIL_LIMIT }
+    pub(crate) fn mcp_failed(&self, key: String) { record_failure(&self.fails, key, Instant::now()); }
+}
+
+/// Creates the read-only device behind an OAuth grant (the pairing code was redeemed on the authorize page).
+/// `None` = at most MAX_DEVICES live devices already.
+pub(crate) async fn create_granted_device(s: &AppState, name: &str, ua: Option<String>, ttl_days: Option<i32>) -> Result<Option<i64>, ApiError> {
+    Ok(match create_device(s, name, ua, Source::Granted(ttl_days)).await? {
+        Created::Device(_, d) => Some(d.id),
+        _ => None,
+    })
+}
+pub(crate) fn user_agent_of(h: &HeaderMap) -> Option<String> { user_agent(h) }
 
 /// Background reload every RELOAD_EVERY.
 pub fn spawn(s: AppState) {
@@ -531,14 +572,18 @@ pub async fn me(State(s): State<AppState>, Extension(p): Extension<Principal>) -
 pub struct NameBody { name: String }
 
 enum Created { Device(String, Device), TooMany, InvalidCode }
+/// Where a new device comes from: the owner key (full), a pairing code (its scope / lifetime), or an OAuth grant
+/// whose read-only pairing code was already redeemed on the authorize page (read, optional lifetime).
+enum Source { Owner, Code([u8; 32]), Granted(Option<i32>) }
 
 /// Inserts a device (at most MAX_DEVICES live ones). With `code_hash`, the pairing code is consumed in the
 /// same transaction (scope / lifetime come from it); a code is not used up when the device cannot be created.
-async fn create_device(s: &AppState, name: &str, ua: Option<String>, code_hash: Option<[u8; 32]>) -> Result<Created, ApiError> {
+async fn create_device(s: &AppState, name: &str, ua: Option<String>, source: Source) -> Result<Created, ApiError> {
     let mut tx = s.db.begin().await?;
-    let (scope, ttl, via) = match code_hash {
-        None => ("full".to_string(), None, "owner_key"),
-        Some(h) => {
+    let (scope, ttl, via) = match source {
+        Source::Owner => ("full".to_string(), None, "owner_key"),
+        Source::Granted(ttl) => ("read".to_string(), ttl, "pairing"),
+        Source::Code(h) => {
             let r: Option<(String, Option<i32>)> = sqlx::query_as(
                 "DELETE FROM drivelens.pairing_codes WHERE code_hash = $1 AND expires_at > now() RETURNING scope, device_ttl_days")
                 .bind(&h[..]).fetch_optional(&mut *tx).await?;
@@ -571,7 +616,7 @@ pub async fn exchange(State(s): State<AppState>, Extension(p): Extension<Princip
     if !s.auth.available() { return Ok(unavailable()); }
     if p != Principal::Owner { return Ok(coded(StatusCode::FORBIDDEN, "owner_key_required", "only the owner key can be exchanged for a device token; use a pairing code")); }
     let Some(name) = clean_name(&b.name) else { return Ok(invalid_name()) };
-    Ok(match create_device(&s, &name, user_agent(&headers), None).await? {
+    Ok(match create_device(&s, &name, user_agent(&headers), Source::Owner).await? {
         Created::Device(t, d) => created(t, &d),
         _ => too_many_devices(),
     })
@@ -698,7 +743,7 @@ pub async fn pair(State(s): State<AppState>, ci: Option<Extension<ConnectInfo<So
         a.pair_failed(key, now); a.delay(300).await;
         return Ok(invalid());
     };
-    Ok(match create_device(&s, &name, user_agent(&headers), Some(sha256(&code))).await? {
+    Ok(match create_device(&s, &name, user_agent(&headers), Source::Code(sha256(&code))).await? {
         Created::Device(t, d) => created(t, &d),
         Created::TooMany => too_many_devices(),
         Created::InvalidCode => { a.pair_failed(key, now); a.delay(300).await; invalid() }
