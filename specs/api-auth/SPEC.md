@@ -152,6 +152,11 @@ drivelens-api exposes a TeslaMate owner's private driving data over HTTPS. The s
 - **AUTH-100** When a device is created, renamed or revoked, or a pairing code is issued, the system SHALL log an info line that names devices by id and name and SHALL NOT include any token or code value. (src: api/src/auth.rs:545, 580, 600, 626, 658-659; comment: api/src/auth.rs:9; doc: SECURITY.md "Device tokens")
 - **AUTH-101** When the API starts, the system SHALL log the effective owner-key mode. (src: api/src/auth.rs:332)
 
+### 3.11 Devices granted through MCP OAuth (API level 26)
+- **AUTH-110** When the MCP OAuth flow (api-mcp) redeems a read-only pairing code, the code SHALL be consumed exactly as in 3.8 (single use, expiry, failure buckets of 3.2 shared with `/api/auth/pair`), and the device SHALL be created with scope `read`, the code's `device_ttl_days`, and the name `<client name> (MCP)`. A full-scope code SHALL be refused without being consumed. (src: api/src/auth.rs `create_granted_device`, `Source::Granted`; src: api/src/oauth.rs `authorize_submit`; test: api/src/main.rs auth_tests::db_mcp_oauth_flow)
+- **AUTH-111** Such a device SHALL be listed, renamed and revoked like any other device (3.6); revoking it SHALL end every MCP access and refresh token issued for it (foreign key `ON DELETE CASCADE`, api-mcp). (src: api/src/oauth.rs DDL; test: api/src/main.rs auth_tests::db_mcp_oauth_flow)
+- **AUTH-112** `/mcp` SHALL authenticate through the same device index (`AuthState::mcp_device`) and SHALL refuse the owner key with 401 and full-scope device tokens with 403 (`insufficient_scope`). (src: api/src/auth.rs `mcp_device`; src: api/src/mcp.rs `authenticate`; test: api/src/main.rs auth_tests::mcp_protocol_and_auth)
+
 ## 4. Key design decisions
 
 - **D-1 Two kinds of credentials.** The owner key (`API_TOKEN`) stays the recovery and management credential; per-device tokens do day-to-day access. Rotating `API_TOKEN` does not sign devices out. Rationale: a lost device can be disconnected alone (doc: CHANGELOG.md v1.2.0; doc: docs/install.md "Managing devices").

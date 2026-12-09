@@ -165,6 +165,11 @@ The DriveLens app is a static client that talks directly to the user's own drive
 - **CONN-108** When a code is shown outside demo mode, the system SHALL poll `GET /api/auth/devices` every 4 s and, when a device id not in the list at opening appears, stop the countdown, show "“<name>” is connected" and reload the device list. (src: app/src/devices.ts:117-126; src: app/src/locales/en.ts:546)
 - **CONN-109** When the Add-device sheet is closed, the system SHALL stop the countdown and polling. (src: app/src/devices.ts:88-91)
 
+### 3.9a Settings › Connect AI assistant (API level 26)
+- **CONN-115** When the Devices card would be shown (CONN-100), the server does not lack `mcp`, and the caller can manage devices, Settings SHALL also show a "Connect AI assistant" card with the MCP address (`<server>/mcp`) and a copy button; when `/health` reports `mcp: false` the card SHALL instead explain that `DRIVELENS_MCP=on` must be set. (src: app/src/ai.ts `mountAiConnect`)
+- **CONN-116** "Create connection code" SHALL create a read-only pairing code (`POST /api/auth/pairings`, scope `read`, expiry 30 / 90 (default) / 365 days or never) and show it with a countdown and the steps to add DriveLens as a custom connector in Claude. (src: app/src/ai.ts)
+- **CONN-117** "Token for Claude Code…" SHALL create a read-only code, redeem it at once through `POST /api/auth/pair` with a device name for the AI client, and show the token and a ready `claude mcp add --transport http …` command. The token SHALL be shown only in that sheet and never stored by the app. (src: app/src/ai.ts)
+
 ### 3.10 Sign-out and revocation
 - **CONN-110** When Settings is shown with a saved connection (or in demo mode), the system SHALL show a "Sign out of this device" card. (src: app/src/devices.ts:206-212; src: app/src/locales/en.ts:556-558)
 - **CONN-111** When sign-out is confirmed in demo mode, the system SHALL only leave the demo. (src: app/src/auth.ts:142; src: app/src/locales/en.ts:560)
