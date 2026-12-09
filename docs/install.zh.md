@@ -164,6 +164,21 @@ drivelens-api 0.14.0 以上配合 App 1.2.0 以上时，每台手机、平板或
 
 设备列表需要 `drivelens` schema 的 `CREATE` 权限，并且 DriveLens 的表属于 `drivelens_ro`（`deploy/setup.sql` 会设置好）。不满足时 API 会在日志里输出 `device auth disabled`，其他功能照常使用服务器 Token；一次性的修复方法见[升级到 0.14.0](#升级到-0140)。
 
+### AI 助手（MCP） <a id="mcp"></a>
+
+drivelens-api 0.20.0 起，你的服务器可以作为 [MCP](https://modelcontextprotocol.io) 服务器，让 Claude、ChatGPT 等 AI 助手回答「这个月充电花了多少钱？」「电池状况怎么样？」之类的问题。**默认关闭**，**只读**。
+
+1. 开启：在 `.env` 中加上 `DRIVELENS_MCP=on`，在 `docker-compose.drivelens.yml` 的 `environment:` 下取消注释 `- DRIVELENS_MCP=${DRIVELENS_MCP}`（可选再取消注释 `- DRIVELENS_TZ=${TZ}`），然后运行 `docker compose -f docker-compose.yml -f docker-compose.drivelens.yml up -d drivelens-api`。日志会显示 `MCP server on`。
+2. 在 Web 应用中打开 **设置 → 连接 AI 助手**，这里显示 MCP 地址 `https://<你的服务器>/mcp`。
+3. **Claude（网页版、桌面版、手机）** 以及其他通过 OAuth 登录的助手：在 Claude 中打开「设置 → 连接器 → **添加自定义连接器**」，输入 MCP 地址并点击「连接」。会打开你服务器上的 DriveLens 页面；在 Web 应用中点 **生成连接码**，把连接码输入到该页面。
+4. **Claude Code、Cursor、VS Code、脚本**：点 **Claude Code 用的令牌…**。Web 应用会显示一次只读令牌，以及现成的 `claude mcp add` 命令。令牌放在 `Authorization: Bearer …` 请求头里。
+
+每个连接都是 **设置 → 设备** 中的一个只读设备（例如「Claude (MCP)」），可随时在那里断开。服务器 Token（主密钥）和完全访问的设备不能连接 `/mcp`。
+
+隐私：你提问涉及的数据会发送给 AI 服务商。不会返回 GPS 轨迹和坐标；地点只给名称（你设置的别名、geofence，否则是地址——如果介意，可以给家设置别名或 geofence）；不包含 VIN；每次列表调用最多返回 50 条。
+
+说明：日期按服务器时区解释（`DRIVELENS_TZ`，其次 `TZ`，否则 UTC）。OAuth 页面的链接根据请求（`Host`、`X-Forwarded-Proto`）生成，Cloudflare Tunnel 下可直接使用；如果代理会改写 Host（部分 `tailscale serve` 配置），请设置 `DRIVELENS_PUBLIC_URL=https://<你的服务器>`。以后如果在 API 前面加了 Cloudflare Access 或 WAF，需要放行 `/mcp`、`/oauth/*` 和 `/.well-known/oauth-*`（Anthropic 的出口地址段是 `160.79.104.0/21`）。OAuth 用的表（`drivelens.oauth_*`）和其他 DriveLens 表一样在启动时自动创建，不需要执行 SQL。
+
 ## 7. 通知
 
 「设置 → 通知」为当前设备开启推送通知：行程结束时推送**行程小结**（里程、时间、电量、起点 → 终点），每月 1 日推送**月报提醒**（设备所在时区 9:00 起）。两项都可以单独关闭，点通知会打开对应的行程或报告。
@@ -220,6 +235,10 @@ drivelens-api 读取的变量：
 | `DRIVELENS_VAPID_SUBJECT` | | 发给推送服务的联系方式（`mailto:you@example.com` 或 https 网址）。默认是 DriveLens 项目页 |
 | `DRIVELENS_TRUST_PROXY_HEADERS` | | `true` = 登录失败次数限制按 `CF-Connecting-IP` / `X-Forwarded-For` 区分客户端（只认来自本机 / 内网地址的请求，即你的隧道或反向代理）。默认关闭：按连接本身的地址计算，隧道后面所有客户端共用一个限制。设备 Token 始终会被检查，已连接的设备不会被拦在外面；默认模式下正确的服务器 Token 也会被接受 |
 | `DRIVELENS_PUSH_HOSTS` | | 额外允许的推送服务主机（逗号分隔），用于使用自有推送服务器的浏览器。Chrome / Edge、Firefox、Safari 的推送服务始终允许 |
+| `DRIVELENS_MCP` | | `on` = 提供只读的 MCP 端点 `/mcp` 及其 OAuth 页面，供 AI 助手使用（见 [AI 助手](#mcp)）。默认关闭（这些路径返回 404）。使用 compose 文件时：在 `.env` 中设置，**并**取消注释 `- DRIVELENS_MCP=${DRIVELENS_MCP}` |
+| `DRIVELENS_TZ` | | MCP 工具解释日期用的时区（IANA 名称，如 `Asia/Shanghai`）。默认取 `TZ`，否则 UTC |
+| `DRIVELENS_PUBLIC_URL` | | 服务器的公开 https 地址（如 `https://drivelens.example.com`），用于 OAuth 链接。默认从请求（`Host`、`X-Forwarded-Proto`）获取；只有在代理改写 Host 时才需要 |
+| `DRIVELENS_CURRENCY` | | MCP 工具中币种未知的充电费用使用的币种（ISO 4217，如 `CNY`） |
 | `RUST_LOG` | | 日志级别，默认 `info` |
 
 `.env` 里（`docker-compose.drivelens.yml` 使用）：`DRIVELENS_DB_PASS`、`DRIVELENS_API_TOKEN`，可选的 `DRIVELENS_DB_NAME`（默认 `teslamate`）、`DRIVELENS_IMAGE`（默认 `ghcr.io/zzflsxygod/drivelens-api:latest`）和 `CLOUDFLARE_TUNNEL_TOKEN`（只给 cloudflared 服务用）。

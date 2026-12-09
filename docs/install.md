@@ -164,6 +164,21 @@ With drivelens-api 0.14.0+ and app 1.2.0+ every phone, tablet or browser has its
 
 The device list needs `CREATE` on the `drivelens` schema and DriveLens tables owned by `drivelens_ro` (`deploy/setup.sql` sets this up). Without it the API logs `device auth disabled` and everything keeps working with the server token as before; see [Upgrading to 0.14.0](#upgrading-to-0140) for the one-time fix.
 
+### AI assistants (MCP) <a id="mcp"></a>
+
+With drivelens-api 0.20.0+ your server can act as an [MCP](https://modelcontextprotocol.io) server, so Claude, ChatGPT or another AI assistant can answer questions such as "how much did charging cost this month?" or "how is my battery doing?". It is **off by default** and **read-only**.
+
+1. Turn it on: add `DRIVELENS_MCP=on` to `.env`, uncomment `- DRIVELENS_MCP=${DRIVELENS_MCP}` (and, if you like, `- DRIVELENS_TZ=${TZ}`) under `environment:` in `docker-compose.drivelens.yml`, then run `docker compose -f docker-compose.yml -f docker-compose.drivelens.yml up -d drivelens-api`. The log shows `MCP server on`.
+2. In the web app open **Settings → Connect AI assistant**. It shows the MCP URL, `https://<your server>/mcp`.
+3. **Claude (web, desktop, mobile)** and other assistants that sign in with OAuth: in Claude open Settings → Connectors → **Add custom connector**, enter the MCP URL and click Connect. A DriveLens page from your server opens; tap **Create connection code** in the web app and enter the code there.
+4. **Claude Code, Cursor, VS Code, scripts**: tap **Token for Claude Code…**. The web app shows a read-only token once, plus a ready-made `claude mcp add` command. The token goes in the `Authorization: Bearer …` header.
+
+Each connection is a read-only device in **Settings → Devices** (e.g. "Claude (MCP)"); disconnect it there at any time. The server token (owner key) and full-access devices are refused on `/mcp`.
+
+Privacy: what you ask about is sent to the AI provider. GPS tracks and coordinates are never returned, places appear by name (your alias, geofence, else the address — give your home an alias or geofence if you prefer), VINs are left out, and each list call returns at most 50 items.
+
+Notes: dates are read in the server time zone (`DRIVELENS_TZ`, else `TZ`, else UTC). The OAuth pages build their links from the request (`Host`, `X-Forwarded-Proto`), which works with Cloudflare Tunnel; behind a proxy that rewrites the host (some `tailscale serve` setups) set `DRIVELENS_PUBLIC_URL=https://<your server>`. If you ever put Cloudflare Access or a WAF in front of the API, let `/mcp`, `/oauth/*` and `/.well-known/oauth-*` through (Anthropic's address range is `160.79.104.0/21`). The OAuth tables (`drivelens.oauth_*`) are created on start like the other DriveLens tables; no SQL is needed.
+
 ## 7. Notifications
 
 Settings → Notifications turns on push notifications for the current device: a **trip summary** when a drive ends (distance, time, energy, from → to) and a **monthly report** reminder on the 1st (from 9:00 in the device's time zone). Each can be switched off; tapping a notification opens the trip or report.
@@ -220,6 +235,10 @@ Read by drivelens-api:
 | `DRIVELENS_VAPID_SUBJECT` | | Contact sent to push services (`mailto:you@example.com` or an https URL). Default: the DriveLens project page |
 | `DRIVELENS_TRUST_PROXY_HEADERS` | | `true` = for the failed-login limit, take the client address from `CF-Connecting-IP` / `X-Forwarded-For` (only for requests that come from a local/private address, i.e. your tunnel or proxy). Default: off — the connection's own address is used, so behind a tunnel all clients share one limit. Device tokens are always checked, so connected devices are never locked out; in the default mode a correct server token is accepted too |
 | `DRIVELENS_PUSH_HOSTS` | | Extra push-service hosts allowed for notifications (comma-separated), for browsers that use their own push server. The push services of Chrome/Edge, Firefox and Safari are always allowed |
+| `DRIVELENS_MCP` | | `on` = serve the read-only MCP endpoint `/mcp` and its OAuth pages for AI assistants (see [AI assistants](#mcp)). Default: off (those paths answer 404). With the compose file: set it in `.env` **and** uncomment `- DRIVELENS_MCP=${DRIVELENS_MCP}` |
+| `DRIVELENS_TZ` | | Time zone for dates in MCP tools (IANA name, e.g. `Asia/Tokyo`). Default: `TZ`, else UTC |
+| `DRIVELENS_PUBLIC_URL` | | The server's public https address (e.g. `https://drivelens.example.com`) for the OAuth links. Default: taken from the request (`Host`, `X-Forwarded-Proto`); only needed behind a proxy that rewrites the host |
+| `DRIVELENS_CURRENCY` | | Currency for charging costs whose currency is unknown, in MCP tools (ISO 4217, e.g. `JPY`) |
 | `RUST_LOG` | | Log level, default `info` |
 
 In `.env` (used by `docker-compose.drivelens.yml`): `DRIVELENS_DB_PASS`, `DRIVELENS_API_TOKEN`, optional `DRIVELENS_DB_NAME` (default `teslamate`), `DRIVELENS_IMAGE` (default `ghcr.io/zzflsxygod/drivelens-api:latest`) and `CLOUDFLARE_TUNNEL_TOKEN` (only for the cloudflared service).
