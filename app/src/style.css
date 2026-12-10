@@ -1084,3 +1084,13 @@ button.badge-link { border: 0; font: inherit; font-size: 12px; font-weight: 700;
 .hl-btn { width: 38px; height: 38px; }
 .hl-btn .ic { width: 18px; height: 18px; }
 .hl-btn:disabled { opacity: .35; cursor: default; }
+
+/* Settings: foldable sections (setfold.ts) */
+.fold-title { cursor: pointer; user-select: none; -webkit-tap-highlight-color: transparent; border-radius: var(--r-sm, 6px); }
+.fold-title:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.fold-chev { display: inline-grid; place-items: center; color: var(--muted); transition: transform .15s; }
+.fold-title > .fold-chev { margin-left: auto; }
+.fold-title > .muted + .fold-chev { margin-left: 0; }
+.fold-chev .ic { width: 18px; height: 18px; }
+.fold-title.folded .fold-chev { transform: rotate(-90deg); }
+.fold-hidden { display: none !important; }

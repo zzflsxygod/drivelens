@@ -77,6 +77,7 @@ const ja: Record<keyof typeof zh, string> = {
   "set.speedMax": "速度色分けの上限",
   "set.speedMaxUnit": "km/h",
   "set.speedMaxHint": "走行・旅程の地図で速度色分けするときの上限（30～250 km/h、既定 120）。下げると一般道の速度差が目立ちやすくなります。",
+  "set.foldHint": "タップで開閉",
   "set.homeLayout": "ホームのレイアウト",
   "set.homeLayoutHint": "ホームのカードの並び順です。この端末にだけ保存されます。",
   "set.homeLayoutHero": "車両カード",

@@ -28,6 +28,7 @@ import { initOverlayScrollbar } from "./scrollbar";
 import { DriveMap, effectiveTheme, speedColorToolsHtml, bindSpeedColorToggle, speedColorMax, clampSpeedColorMax } from "./map";
 import { showReport as renderReport, nowMonth } from "./report";
 import { homeOrder, mountHomeLayout, type HomeModule } from "./homelayout";
+import { mountSettingsFold } from "./setfold";
 import { showYear as renderYear, nowYear, seasonalYear } from "./year";
 import { showTimeline, timelineDay } from "./timeline";
 import { showPlaces, showPlace, placesCardHTML, type PlacesResp, type PlacesNav } from "./places";
@@ -474,7 +475,7 @@ function showSettings() {
   view.innerHTML = `
     <h2 class="tb-title set-title">${t("set.title")}</h2>
     ${isDemo() ? demoSettingsCard() : ""}
-    <div class="section-title"><span>${t("set.display")}</span></div>
+    <div class="section-title" data-fold="display"><span>${t("set.display")}</span></div>
     <div class="card set-group">
     <label>${t("set.language")}<select id="uilang">
       <option value="auto">${t("set.langAuto")}</option><option value="zh">中文</option><option value="en">English</option><option value="ja">日本語</option>
@@ -489,7 +490,7 @@ function showSettings() {
     <p class="muted">${t("set.currencyHint")}</p>
     <p class="muted">${t("set.mapCredit")}</p>
     </div>
-    <div class="section-title"><span>${t("seg.journeys")}</span></div>
+    <div class="section-title" data-fold="journeys"><span>${t("seg.journeys")}</span></div>
     <div class="card set-group">
     <label>${t("set.speedMax")}<span class="unit-field"><input id="speedmax" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" enterkeyhint="done" aria-describedby="speedmax-hint" value="${speedColorMax()}"><span class="unit-suf" aria-hidden="true">${t("set.speedMaxUnit")}</span></span></label>
     <p class="muted" id="speedmax-hint">${t("set.speedMaxHint")}</p>
@@ -498,7 +499,7 @@ function showSettings() {
     <label class="chk-row"><input type="checkbox" id="sgon"> ${t("set.suggestOn")}</label>
     ${canWrite() ? `<p><button id="sgrestore" class="ghost small">${t("set.suggestRestore")}</button> <span id="sgmsg" class="muted"></span></p>` : ""}
     </div>
-    ${lacks("tpms") ? "" : `<div class="section-title"><span>${t("set.tpms")}</span></div>
+    ${lacks("tpms") ? "" : `<div class="section-title" data-fold="tpms"><span>${t("set.tpms")}</span></div>
     <div class="card set-group">
     <div class="set-row tpms-set">
       <div><b>${t("set.tpmsOn")}</b></div>
@@ -519,6 +520,7 @@ function showSettings() {
     ${supportCardHTML()}`;
   mountInstallCard();
   mountHomeLayout(document.getElementById("home-layout-slot")!);
+  mountSettingsFold(view);
   void mountRepositionSettings(document.getElementById("repos-slot")!);
   mountNotifications(document.getElementById("notify-slot")!);
   mountDevices(document.getElementById("dev-slot")!, leftServer);
@@ -625,7 +627,7 @@ function donateLabel(u: string) {
 function aboutCardHTML() {
   const row = (href: string, ico: string, label: string) =>
     `<a class="about-link" href="${esc(href)}" target="_blank" rel="noopener noreferrer"><span class="about-ico" aria-hidden="true">${ico}</span><span>${label}</span><span class="about-go" aria-hidden="true">›</span></a>`;
-  return `<div class="section-title"><span>${t("about.title")}</span></div><div class="card about-card">
+  return `<div class="section-title" data-fold="about"><span>${t("about.title")}</span></div><div class="card about-card">
     ${row(installGuideUrl(), ic("book"), t("about.guide"))}${row(RELEASES_URL, ic("box"), t("about.releases"))}${row(ISSUES_URL, ic("chat"), t("about.feedback"))}
     ${row(SOURCE_URL, ic("code"), t("about.source"))}${row(THIRD_PARTY_URL, ic("scale"), t("about.licenses"))}</div>`;
 }
