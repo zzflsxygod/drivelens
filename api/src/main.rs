@@ -1225,7 +1225,7 @@ mod auth_tests {
         assert_eq!(st, StatusCode::OK, "{b}");
         assert!(b.contains("Test Client") && b.contains("claude.ai") && b.contains("连接码"), "{b}");
         assert_eq!(h.get("x-frame-options").unwrap(), "DENY");
-        assert!(h.get("content-security-policy").unwrap().to_str().unwrap().contains("form-action 'self' https://claude.ai;"), "the redirect after the form post is allowed");
+        assert!(h.get("content-security-policy").unwrap().to_str().unwrap().contains("form-action 'self' https:;"), "the redirect after the form post, and any https redirect after it, is allowed");
         // unknown redirect: error page, never a redirect
         let (st, h, _) = raw(&app, "GET", &format!("/oauth/authorize?response_type=code&client_id={client}&redirect_uri=https%3A%2F%2Fevil.example.net%2F&code_challenge={challenge}&code_challenge_method=S256"), &[], None).await;
         assert!(st == StatusCode::BAD_REQUEST && h.get("location").is_none());
