@@ -383,7 +383,7 @@ const en: Record<keyof typeof zh, string> = {
   "pl.hide": "Hide from list",
   "pl.unhide": "Show in list",
   "pl.isHidden": "Hidden from Frequent places",
-  "pl.homeNote": "Home stays at the top of Frequent places and is not ranked. Setting a place as home also counts its charges as home charging; “Not home” counts them as other. Hiding only removes a place from the list; its drives and charges stay.",
+  "pl.homeNote": "Home stays at the top of Frequent places and is not ranked; you can set more than one place as home. Setting a place as home also counts its charges as home charging; “Not home” counts them as other. Hiding only removes a place from the list; its drives and charges stay.",
   "pl.actErr": "Could not save: {e}",
   "cc.title": "Charging costs",
   "cc.open": "Details",
