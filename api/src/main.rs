@@ -1253,7 +1253,7 @@ mod auth_tests {
         assert_eq!(q["state"], "st4te");
         assert_eq!(q["iss"], "https://drivelens.example.com");
         let auth_code = q["code"].clone();
-        assert_eq!(raw(&app, "POST", "/oauth/authorize", &ct, Some(form(&code))).await.2.contains("XXXX-XXXX"), true, "pairing code used up");
+        assert!(raw(&app, "POST", "/oauth/authorize", &ct, Some(form(&code))).await.2.contains("XXXX-XXXX"), "pairing code used up");
         // token: wrong verifier fails and burns the code
         let tok = |c: &str, v: &str| format!("grant_type=authorization_code&code={c}&redirect_uri=https%3A%2F%2Fclaude.ai%2Fapi%2Fmcp%2Fauth_callback&client_id={client}&code_verifier={v}");
         let (st, h, b) = raw(&app, "POST", "/oauth/token", &ct, Some(tok(&auth_code, verifier))).await;
