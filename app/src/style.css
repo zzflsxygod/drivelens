@@ -633,6 +633,9 @@ table.split { width: 100%; font-size: 13px; margin-top: 10px; border-collapse: c
 .bat-kv > div { min-width: 0; } .bat-kv b { display: block; white-space: nowrap; font-size: 17px; }
 .bat-kv b i { font-style: normal; font-family: var(--font); font-size: 11.5px; font-weight: 500; color: var(--muted); margin-left: 3px; }
 .bat-kv small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* a value that is words (e.g. "6 parked periods") may wrap instead of running into the next column on narrow screens */
+.bat-kv b.kv-text { white-space: normal; overflow-wrap: anywhere; line-height: 1.25; }
+.bat-kv b i.pre { margin: 0 3px 0 0; }
 @media (max-width: 360px) { .bat-card { gap: 12px; } .bat-kv { gap: 8px; } .bat-kv b { font-size: 15px; } .bat-kv b i { font-size: 10.5px; margin-left: 2px; } }
 .bl-box { padding: 16px; }
 .bl-box .pane-t { font-size: 15px; margin-bottom: 4px; }

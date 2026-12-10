@@ -485,6 +485,14 @@ function ringPct(avg: number | null) {
   return Math.max(8, 100 - Math.min(100, Math.round(avg * 20)));
 }
 
+/** "6 parked periods" as a tile value: the number in the value font, the words small like a unit (they may wrap). */
+function countHTML(text: string, count: number) {
+  const k = String(count), i = text.indexOf(k);
+  if (i < 0) return esc(text);
+  const pre = text.slice(0, i).trim(), post = text.slice(i + k.length).trim();
+  return `${pre ? `<i class="pre">${esc(pre)}</i>` : ""}${k}${post ? `<i>${esc(post)}</i>` : ""}`;
+}
+
 export function vampireCardHTML(v: Vampire) {
   const s = v.summary;
   const avg = s.avg_soc_per_day;
@@ -497,7 +505,7 @@ export function vampireCardHTML(v: Vampire) {
         <div class="bat-kv">
           <div><small>${t("vamp.avgDay")}</small><b>${avg == null ? "—" : `${avgLabel}%`}</b></div>
           <div><small>${t("vamp.parked")}</small><b>${fmtHours(s.parked_hours)}</b></div>
-          <div><small>${t("vamp.days", { n: v.days })}</small><b>${t("vamp.periods", { n: s.period_count })}</b></div>
+          <div><small>${t("vamp.days", { n: v.days })}</small><b class="kv-text">${countHTML(t("vamp.periods", { n: s.period_count }), s.period_count)}</b></div>
           <div><small>${t("vamp.range")}</small><b>${s.range_lost_km == null ? "—" : `−${n(s.range_lost_km, 1)} km`}</b></div>
         </div>
         ${lost ? `<div class="vamp-lost-sum">${esc(lost)}</div>` : ""}
@@ -547,7 +555,7 @@ export async function showVampire(view: HTMLElement, carId: number, back: () => 
         <div class="bat-info tm"><div class="bat-kv">
           <div><small>${t("vamp.avgDay")}</small><b>${s.avg_soc_per_day == null ? "—" : `${fmtPctLost(s.avg_soc_per_day, s.range_lost_km)}%`}</b></div>
           <div><small>${t("vamp.parked")}</small><b>${fmtHours(s.parked_hours)}</b></div>
-          <div><small>${t("vamp.days", { n: v.days })}</small><b>${t("vamp.periods", { n: s.period_count })}</b></div>
+          <div><small>${t("vamp.days", { n: v.days })}</small><b class="kv-text">${countHTML(t("vamp.periods", { n: s.period_count }), s.period_count)}</b></div>
           <div><small>${t("vamp.range")}</small><b>${s.range_lost_km == null ? "—" : `−${n(s.range_lost_km, 1)} km`}</b></div>
         </div>
         ${lost ? `<div class="vamp-lost-sum">${esc(lost)}</div>` : ""}
