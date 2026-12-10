@@ -159,6 +159,8 @@ html.ime nav, html.ime .totop { display: none; }
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-radius: var(--r-pill); border: 1px solid var(--line-2); background: var(--glass-2);
   -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); box-shadow: var(--shadow-1); }
 .page-head .ph-spacer { flex: 0 1000 42px; min-width: 0; }
+/* narrow phones: longer titles ("Temperature & energy", "Battery degradation") fit without an ellipsis */
+@media (max-width: 360px) { .page-head { gap: 6px; } .page-head .ph-title { padding: 0 12px; font-size: 14.5px; } .page-head .ph-spacer { flex-basis: 0; } }
 .page-head .tb-btn { background: var(--glass-2); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
 .jtop { display: flex; justify-content: space-between; align-items: center; }
 .jtop:not(.page-head) { position: relative; }
