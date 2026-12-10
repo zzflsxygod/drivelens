@@ -6,6 +6,7 @@
 > Unreleased: frequent places (API level 24, issue #106): INS-220 – INS-227, D-14.
 > Unreleased: re-parking and merged places (API level 25): INS-230 – INS-239, D-15; INS-222, INS-225, INS-226 amended.
 > Unreleased: hidden places and home in frequent places (API level 27, issue #127): INS-240 – INS-247, D-16.
+> Unreleased: energy use by outside temperature (API level 28, issue #120): INS-250 – INS-258, D-17.
 > `src:` line numbers refer to 9b1c39c. Code added or rewritten after 9b1c39c is cited as `path` plus a symbol name. "At this commit" means 9bd5dd2.
 > Sources: `api/src/report.rs`, `api/src/insights.rs`, plus the routes in `api/src/main.rs:882-885`, `third_party/teslamate/NOTICE`, `testdata/gen_battery_health.py`.
 > In this document, "the system" means the drivelens-api handlers for `/api/cars/{id}/report`, `/api/cars/{id}/trends`, `/api/cars/{id}/footprint` and `/api/cars/{id}/battery`.
@@ -25,6 +26,7 @@ Turn the raw TeslaMate tables into per-month and long-term summaries for one car
 - `GET /api/cars/{id}/vampire` — parked SoC / rated-range loss between drives (api_level ≥ 17).
 - `GET /api/cars/{id}/charging-costs` — cross-month spend, ¥/kWh, ¥/100 km, home/SuC/other unit prices (api_level ≥ 18).
 - `GET /api/cars/{id}/year-review` — calendar-year totals, monthly bars, highlights, YoY (api_level ≥ 20).
+- `GET /api/cars/{id}/temperature` — energy use (Wh/km) per 5 °C band of outside temperature vs 15–25 °C (api_level ≥ 28).
 - The charge-type classification (home / supercharger / other) used by the report, trends and charging-costs.
 - Aggregation of charging costs per currency for the report, trends and charging-costs.
 
@@ -57,6 +59,7 @@ Turn the raw TeslaMate tables into per-month and long-term summaries for one car
 | GET | `/api/cars/{id}/vampire` | yes | `days` (1–90, default 30), `tz` | Vampire drain between drives | 17 |
 | GET | `/api/cars/{id}/charging-costs` | yes | `months` (1–24, default 12), `tz`, `currency` | Cross-month charging cost stats | 18 |
 | GET | `/api/cars/{id}/year-review` | yes | `year` (YYYY, optional), `tz`, `currency` | Year in review totals / highlights / YoY | 20 |
+| GET | `/api/cars/{id}/temperature` | yes | `months` (1–120, default 12; 0 = all history) | Energy by outside temperature | 28 |
 
 (src: api/src/main.rs:882-885; comment: api/src/main.rs:302; comment: api/src/insights.rs:2-3)
 
@@ -242,6 +245,17 @@ The formulas below are a port of TeslaMate's `grafana/dashboards/battery-health.
 - **INS-246** The endpoint SHALL still read only TeslaMate tables and DriveLens's own tables, and SHALL write only `drivelens.settings` (the hidden list, from `PUT /api/places/hidden`). No new table and no DDL. (src: api/src/places.rs)
 - **INS-247** Without the category table (STOR-069 stand-in) `home` SHALL come from the inferred home address only. (src: api/src/places.rs `places`; src: api/src/main.rs `category_table`)
 
+### 3.z4 Energy by outside temperature (api_level ≥ 28)
+- **INS-250** `GET /api/cars/{id}/temperature` SHALL take the car's finished drives (`end_date` set) that started within the last `months` months before now (default 12, clamped to 1..120; `months` ≤ 0 = all history). The window is "now − N months" in UTC, not calendar months, so there is no `tz`. An unknown car SHALL give `404 {"error":"car not found"}`. (src: api/src/temperature.rs `temperature`; test: api/src/main.rs auth_tests::db_temperature)
+- **INS-251** A drive SHALL count only when `distance` ≥ 2 km (`MIN_DRIVE_KM`), `outside_temp_avg` is set, both rated ranges are set and the car has an `efficiency`. Its energy SHALL be `(start_rated_range_km − end_rated_range_km) × cars.efficiency`, the same formula as the monthly report and trends, without clamping single drives at 0. `skipped` SHALL be the number of window drives that did not count. (src: api/src/temperature.rs `temperature`; test: api/src/main.rs auth_tests::db_temperature)
+- **INS-252** Drives SHALL be grouped into 5 °C bands by `floor(outside_temp_avg / 5) × 5` (e.g. −0.1 °C → −5–0, 0 °C → 0–5). `bands` SHALL list only bands with drives, coldest first, each with `min`, `max`, `drive_count`, `distance_km`, `energy_kwh`, `wh_km` (energy × 1000 / distance), `inside_temp_avg` (mean of the drives' `inside_temp_avg`, null when none) and `low_data`; numbers rounded to 0.1. (src: api/src/temperature.rs `build_temperature`, `band_of`; test: temperature::temperature_tests)
+- **INS-253** `low_data` SHALL be true when a band (or the reference) has fewer than 3 drives or under 30 km. (src: api/src/temperature.rs `LOW_DRIVES`, `LOW_KM`)
+- **INS-254** `reference` SHALL aggregate the drives with 15 °C ≤ outside < 25 °C (`min` 15, `max` 25, `drive_count`, `distance_km`, `wh_km`, `low_data`). A band's `diff_pct` SHALL be `(band Wh/km ÷ reference Wh/km − 1) × 100`, rounded to 0.1, and null when the band or the reference is `low_data`. (src: api/src/temperature.rs `build_temperature`; test: temperature::temperature_tests::diff_against_reference_band)
+- **INS-255** `total` SHALL sum all counted drives (`drive_count`, `distance_km`, `energy_kwh`, `wh_km`). The response SHALL also carry `months` (null for all history), `from` (window start, `YYYY-MM-DDTHH:MM:SSZ`, null for all history) and `min_distance_km`. (src: api/src/temperature.rs `temperature`)
+- **INS-256** Repositionings (INS-230) are not removed separately; nearly all are under 2 km and fall out by INS-251. [TO CONFIRM] whether longer re-parks should be left out too. (src: api/src/temperature.rs)
+- **INS-257** The endpoint SHALL only read TeslaMate's `drives` and `cars`; no DriveLens table, no DDL. (src: api/src/temperature.rs)
+- **INS-258** The MCP tool `energy_by_temperature` SHALL answer the same body (api-mcp MCP-030). (src: api/src/mcp.rs `call_tool`)
+
 ## 4. Key design decisions
 
 - **D-1 Month windows in the user's time zone.** Every month window is the user's local calendar month, converted to TeslaMate's naive UTC timestamps before querying. Rationale: TeslaMate stores UTC without zone. (comment: api/src/report.rs:96) Consequence: the client must send its IANA zone; the battery range-based `months` are the exception and use UTC months (INS-082).
@@ -260,6 +274,7 @@ The formulas below are a port of TeslaMate's `grafana/dashboards/battery-health.
 - **D-15 Re-parks fold into the visit; places merge by name or geofence (API level 25, owner decision 2026-12-08).** A forum report showed that parking, then moving the car a few metres, counted two visits, and addresses renamed to one name stayed separate rows. A repositioning is flagged on read (no stored state, TeslaMate stays read-only), shown folded under its drive, and left out of drive / stop / visit counts only; distance, energy and time keep it so totals still match TeslaMate. Merging is by the user's own name or TeslaMate geofence only, never by distance. Thresholds are shared server-side settings so every device counts the same. (src: api/src/repos.rs)
 - **D-16 Hide any place; home is the charge-split home (API level 27, issue #127, owner decision 2026-12-09).** A forum report said home always topping Frequent places felt odd. The owner chose both: any place can be hidden (home, workplace, …) with the list stored server-side so every device agrees, and home is pinned above the ranking. Home is not a new setting: it is the `home` charge category, else the inferred home address of the charge split, so "set as home" in the app also makes the charges there home charging. Hidden ids live in `drivelens.settings` (no new table, no DDL); a place is hidden when any of its addresses is, so renaming or merging keeps it hidden. (src: api/src/places.rs)
 - **D-14 Frequent places per TeslaMate address (issue #106).** A place is one `addresses` row, the same unit as place aliases and the per-place charging category, so a place renamed anywhere shows renamed here and can be renamed from its page. Two nearby addresses (e.g. the two sides of a street) stay separate places; TeslaMate geofences only change the shown name. Stays come from the gap between an arrival and the next drive, like Grafana's Locations / Visited panels, so no position scan is needed; a gap in TeslaMate's logging counts as stay time. (src: api/src/places.rs)
+- **D-17 Temperature bands against a mild reference (API level 28, issue #120).** Energy per km is compared per 5 °C band with the 15–25 °C band, where neither heating nor cooling dominates, so the app can say "at −5–0 °C you use 28 % more energy per km than at 15–25 °C". Short drives (< 2 km) are left out because cabin and battery warm-up dominate them; bands with little data are kept but flagged instead of hidden. Other causes (speed, route, rain, climate control) are not separated; the app says so. (src: api/src/temperature.rs)
 
 ## 5. Constraints
 

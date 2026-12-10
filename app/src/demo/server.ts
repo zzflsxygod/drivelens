@@ -813,6 +813,42 @@ function tpmsHistory(q: URLSearchParams) {
 }
 
 
+/** api_level 28 — energy by outside temperature; same rules as api/src/temperature.rs (5 °C bands, ≥ 2 km, 15–25 °C reference). */
+function temperature(q: URLSearchParams) {
+  const raw = Number(q.get("months") ?? 12);
+  const months = Number.isFinite(raw) && raw <= 0 ? null : Math.min(120, Math.max(1, Math.round(raw) || 12));
+  const from = months == null ? null : (() => { const d = new Date(db.now); d.setUTCMonth(d.getUTCMonth() - months); return d.getTime(); })();
+  const inWin = db.drives.filter(d => from == null || d.start >= from);
+  const used = inWin.filter(d => d.distance >= 2 && Number.isFinite(d.temp));
+  // demo cabin: heated a little below the set point in the cold, cooled a little above it in the heat (fictional)
+  const cabin = (t: number) => r1(t < 10 ? 20 + t * 0.05 : t > 28 ? 22 + (t - 28) * 0.2 : 21.5);
+  type Agg = { n: number; km: number; kwh: number; inS: number };
+  const add = (a: Agg, d: DDrive) => { a.n++; a.km += d.distance; a.kwh += energy(d); a.inS += cabin(d.temp); };
+  const low = (a: Agg) => a.n < 3 || a.km < 30;
+  const wh = (a: Agg) => a.km > 0 ? a.kwh * 1000 / a.km : null;
+  const bands = new Map<number, Agg>(); const rf: Agg = { n: 0, km: 0, kwh: 0, inS: 0 }, tot: Agg = { n: 0, km: 0, kwh: 0, inS: 0 };
+  for (const d of used) {
+    const lo = Math.floor(d.temp / 5) * 5;
+    if (!bands.has(lo)) bands.set(lo, { n: 0, km: 0, kwh: 0, inS: 0 });
+    add(bands.get(lo)!, d); add(tot, d);
+    if (d.temp >= 15 && d.temp < 25) add(rf, d);
+  }
+  const refWh = low(rf) ? null : wh(rf);
+  const bandRows = [...bands.entries()].sort((a, b) => a[0] - b[0]).map(([lo, a]) => {
+    const w = wh(a);
+    return { min: lo, max: lo + 5, drive_count: a.n, distance_km: r1(a.km), energy_kwh: r1(a.kwh), wh_km: w == null ? null : r1(w),
+      inside_temp_avg: a.n ? r1(a.inS / a.n) : null,
+      diff_pct: refWh != null && w != null && !low(a) && refWh > 0 ? r1((w / refWh - 1) * 100) : null, low_data: low(a) };
+  });
+  const tw = wh(tot), rw = wh(rf);
+  return ok({
+    reference: { min: 15, max: 25, drive_count: rf.n, distance_km: r1(rf.km), wh_km: rw == null ? null : r1(rw), low_data: low(rf) },
+    bands: bandRows,
+    total: { drive_count: tot.n, distance_km: r1(tot.km), energy_kwh: r1(tot.kwh), wh_km: tw == null ? null : r1(tw) },
+    months, from: from == null ? null : new Date(from).toISOString().replace(/\.\d{3}Z$/, "Z"), min_distance_km: 2, skipped: inWin.length - used.length,
+  });
+}
+
 function vampire(q: URLSearchParams) {
   const days = Math.min(90, Math.max(1, Number(q.get("days") || 30) || 30));
   const tz = q.get("tz") || "UTC"; if (!validTz(tz)) return err(400, "unknown tz");
@@ -1028,10 +1064,10 @@ export function handle(method: string, url: string, body: unknown): Res {
   if (p === "/health") return ok(health());
   if (p === "/api/health") return ok(healthFull());
   if (p === "/api/cars" && M === "GET") return ok(cars());
-  if ((m = p.match(/^\/api\/cars\/(\d+)\/(status|last-activity|stats|months|report|trends|footprint|battery|vampire|charging-costs|year-review|tpms-history|timeline|places)$/))) {
+  if ((m = p.match(/^\/api\/cars\/(\d+)\/(status|last-activity|stats|months|report|trends|footprint|battery|vampire|charging-costs|year-review|tpms-history|timeline|places|temperature)$/))) {
     // the demo has a single car: any car id (e.g. one remembered from a real server) is answered as the demo car
     switch (m[2]) { case "status": return ok(status()); case "last-activity": return ok(lastActivity()); case "stats": return stats(q); case "months": return months(q);
-      case "report": return report(q); case "trends": return trends(q); case "footprint": return footprint(q); case "battery": return battery(q); case "vampire": return vampire(q); case "charging-costs": return chargingCosts(q); case "year-review": return yearReview(q); case "tpms-history": return tpmsHistory(q); case "timeline": return timeline(q); case "places": return places(q); }
+      case "report": return report(q); case "trends": return trends(q); case "footprint": return footprint(q); case "battery": return battery(q); case "vampire": return vampire(q); case "charging-costs": return chargingCosts(q); case "year-review": return yearReview(q); case "tpms-history": return tpmsHistory(q); case "timeline": return timeline(q); case "places": return places(q); case "temperature": return temperature(q); }
   }
   if (p === "/api/drives") {
     const raw = (q.get("q") ?? "").trim().slice(0, 100);

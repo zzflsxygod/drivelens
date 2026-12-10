@@ -35,6 +35,7 @@ mod push;
 mod auth;
 mod timeline;
 mod places;
+mod temperature;
 mod repos;
 mod mcp;
 mod oauth;
@@ -413,8 +414,8 @@ pub(crate) fn charge_select(costs: bool, al: &str) -> String {
 
 /// Bump when endpoints are added or changed (the app gates features on it).
 /// 3 = split home endpoints (v0.3.1) · 4 = charge power_kw (v0.3.2) · 5 = manual costs (v0.4.0)
-/// 6 = monthly report (v0.5.0) · 7 = JSON /health with version (v0.5.1) · 8 = journeys (v0.6.0) · 9 = dismiss suggestions (v0.6.1) · 10 = keyset paging + /cars/:id/months (v0.6.2) · 11 = journey cover, weather, speed bands (v0.7.0) · 12 = battery degradation, report footprint + 12-month trends (v0.9.0) · 13 = web push (v0.12.0) · 14 = TeslaMate-identical battery health, /battery `tm` (v0.13.0) · 15 = device auth: /api/auth/*, device tokens, pairing codes, read-only devices (v0.14.0) · 16 = place search (drives/journeys q) + car status TPMS (v0.15.0) · 17 = vampire drain parked SoC/range stats + optional push alert (unreleased) · 18 = charging cost stats: cross-month ¥/kWh, ¥/100 km, home/SuC/other (unreleased) · 19 = battery health trend rates/projections/spark on /battery `tm.trend` (unreleased) · 20 = year in review annual totals/highlights/YoY (unreleased) · 21 = TPMS history chart over positions (unreleased) · 22 = per-place charge category override: /api/addresses/categories, /api/addresses/:id/category, charge detail `category` / `charge_kind` (v0.17.0) · 23 = day timeline: /cars/:id/timeline (drive / charge / awake / asleep / offline segments of one local day) (unreleased) · 24 = frequent places: /cars/:id/places (arrivals, stay time, charges per address) + `address_id` filter on /drives and /charges (v0.18.0) · 25 = repositioning: /api/settings (shared thresholds), drive `reposition_of` / `repositions`, places merged by alias / geofence with `address_ids`, `address_ids` filter on /drives and /charges, counts without repositionings (v0.19.0) · 26 = MCP server: /mcp (read-only tools; switched on in the web app via /api/settings `mcp`), OAuth for MCP clients (/.well-known/oauth-*, /oauth/*), `mcp` on /health (unreleased) · 27 = hidden places and home in frequent places: place `hidden` / `home`, `include_hidden`, response `hidden`, PUT /api/places/hidden (unreleased)
-pub(crate) const API_LEVEL: u32 = 27;
+/// 6 = monthly report (v0.5.0) · 7 = JSON /health with version (v0.5.1) · 8 = journeys (v0.6.0) · 9 = dismiss suggestions (v0.6.1) · 10 = keyset paging + /cars/:id/months (v0.6.2) · 11 = journey cover, weather, speed bands (v0.7.0) · 12 = battery degradation, report footprint + 12-month trends (v0.9.0) · 13 = web push (v0.12.0) · 14 = TeslaMate-identical battery health, /battery `tm` (v0.13.0) · 15 = device auth: /api/auth/*, device tokens, pairing codes, read-only devices (v0.14.0) · 16 = place search (drives/journeys q) + car status TPMS (v0.15.0) · 17 = vampire drain parked SoC/range stats + optional push alert (unreleased) · 18 = charging cost stats: cross-month ¥/kWh, ¥/100 km, home/SuC/other (unreleased) · 19 = battery health trend rates/projections/spark on /battery `tm.trend` (unreleased) · 20 = year in review annual totals/highlights/YoY (unreleased) · 21 = TPMS history chart over positions (unreleased) · 22 = per-place charge category override: /api/addresses/categories, /api/addresses/:id/category, charge detail `category` / `charge_kind` (v0.17.0) · 23 = day timeline: /cars/:id/timeline (drive / charge / awake / asleep / offline segments of one local day) (unreleased) · 24 = frequent places: /cars/:id/places (arrivals, stay time, charges per address) + `address_id` filter on /drives and /charges (v0.18.0) · 25 = repositioning: /api/settings (shared thresholds), drive `reposition_of` / `repositions`, places merged by alias / geofence with `address_ids`, `address_ids` filter on /drives and /charges, counts without repositionings (v0.19.0) · 26 = MCP server: /mcp (read-only tools; switched on in the web app via /api/settings `mcp`), OAuth for MCP clients (/.well-known/oauth-*, /oauth/*), `mcp` on /health (unreleased) · 27 = hidden places and home in frequent places: place `hidden` / `home`, `include_hidden`, response `hidden`, PUT /api/places/hidden (unreleased) · 28 = energy use by outside temperature: /cars/:id/temperature (5 °C bands, Wh/km vs 15–25 °C) (unreleased)
+pub(crate) const API_LEVEL: u32 = 28;
 
 /// Unauthenticated and DB-free (cheap; also used as the container health/version probe).
 /// {items, next_cursor} when ?paged=true, else the plain array (old clients).
@@ -966,7 +967,7 @@ mod auth_tests {
     /// drive / charge / address selects (journey detail, charge cost, place alias) and get_charge. Idempotent:
     /// existing tables (e.g. testdata/schema.sql) are left alone, and the seed rows (TM_SEED, obviously fictional) are
     /// only added when no usable row exists. Test databases only — DriveLens itself never writes to these tables.
-    const TM_TABLES: [&str; 9] = [
+    const TM_TABLES: [&str; 10] = [
         "CREATE TABLE IF NOT EXISTS public.cars (id smallserial PRIMARY KEY, name text, model varchar(255), marketing_name varchar(255),
             vin text, efficiency double precision, display_priority smallint NOT NULL DEFAULT 1)",
         "CREATE TABLE IF NOT EXISTS public.addresses (id serial PRIMARY KEY, display_name varchar(512), name varchar(255),
@@ -990,6 +991,8 @@ mod auth_tests {
             charger_power smallint NOT NULL, charger_voltage smallint, fast_charger_present boolean,
             ideal_battery_range_km numeric(6,2) NOT NULL, charging_process_id int NOT NULL REFERENCES public.charging_processes(id))",
         // read by the report's charge classification (report::charges_sql); also added to test tables made by older fixtures
+        // read by energy by temperature (temperature.rs)
+        "ALTER TABLE public.drives ADD COLUMN IF NOT EXISTS inside_temp_avg numeric(4,1)",
         "ALTER TABLE public.charges ADD COLUMN IF NOT EXISTS fast_charger_brand varchar(255), ADD COLUMN IF NOT EXISTS fast_charger_type varchar(255)",
         // read by the day timeline (TeslaMate's column is an enum; the API reads it as text)
         "CREATE TABLE IF NOT EXISTS public.states (id serial PRIMARY KEY, state varchar(16) NOT NULL, start_date timestamp NOT NULL,
@@ -1273,7 +1276,7 @@ mod auth_tests {
         for (n, args) in [("list_cars", serde_json::json!({})), ("car_status", serde_json::json!({})), ("list_drives", serde_json::json!({"from": "2000-12-01", "to": "2001-01-31", "tz": "UTC"})),
                           ("list_charges", serde_json::json!({"limit": 5})), ("get_charge", serde_json::json!({"charge_id": 1})), ("monthly_report", serde_json::json!({"month": "2001-01"})),
                           ("trends", serde_json::json!({})), ("year_review", serde_json::json!({"year": 2001})), ("battery_health", serde_json::json!({})), ("vampire_drain", serde_json::json!({})),
-                          ("charging_costs", serde_json::json!({})), ("frequent_places", serde_json::json!({})), ("list_journeys", serde_json::json!({})),
+                          ("charging_costs", serde_json::json!({})), ("frequent_places", serde_json::json!({})), ("energy_by_temperature", serde_json::json!({})), ("list_journeys", serde_json::json!({})),
                           ("day_timeline", serde_json::json!({"date": "2001-01-01", "tz": "UTC"}))] {
             // the minimal fixture lacks the tables the home summary reads (testdata/schema.sql has them)
             if FULL_SCHEMA_ONLY.contains(&n) && !full_schema { continue; }
@@ -1358,7 +1361,7 @@ mod auth_tests {
         use tower::ServiceExt;
         let routes = [("GET", "/api/health"), ("GET", "/api/cars"), ("GET", "/api/cars/1/summary"), ("GET", "/api/cars/1/status"),
             ("GET", "/api/cars/1/last-activity"), ("GET", "/api/cars/1/stats"), ("GET", "/api/cars/1/report"), ("GET", "/api/cars/1/trends"),
-            ("GET", "/api/cars/1/footprint"), ("GET", "/api/cars/1/battery"), ("GET", "/api/cars/1/vampire"), ("GET", "/api/cars/1/charging-costs"), ("GET", "/api/cars/1/year-review"), ("GET", "/api/cars/1/tpms-history"), ("GET", "/api/cars/1/timeline"), ("GET", "/api/cars/1/places"), ("PUT", "/api/places/hidden"), ("GET", "/api/charges"), ("GET", "/api/charges/1"),
+            ("GET", "/api/cars/1/footprint"), ("GET", "/api/cars/1/battery"), ("GET", "/api/cars/1/vampire"), ("GET", "/api/cars/1/charging-costs"), ("GET", "/api/cars/1/year-review"), ("GET", "/api/cars/1/tpms-history"), ("GET", "/api/cars/1/timeline"), ("GET", "/api/cars/1/places"), ("GET", "/api/cars/1/temperature"), ("PUT", "/api/places/hidden"), ("GET", "/api/charges"), ("GET", "/api/charges/1"),
             ("PUT", "/api/charges/1/cost"), ("DELETE", "/api/charges/1/cost"), ("GET", "/api/drives"), ("GET", "/api/cars/1/months"),
             ("GET", "/api/journeys"), ("POST", "/api/journeys"), ("GET", "/api/journeys/suggestions"), ("POST", "/api/journeys/suggestions/dismiss"),
             ("DELETE", "/api/journeys/suggestions/dismissed"), ("GET", "/api/journeys/1"), ("PATCH", "/api/journeys/1"), ("DELETE", "/api/journeys/1"),
@@ -1807,6 +1810,38 @@ mod auth_tests {
         assert_eq!(send(&app, "GET", "/api/cars/32000/places", Some(key), None).await.0, StatusCode::NOT_FOUND);
     }
 
+    /// Energy by outside temperature (api-insights INS-250 – INS-257): a car of its own with three mild drives, three cold
+    /// ones, one short drive and one without a temperature, recent (inside the 12-month window) and one older drive.
+    #[tokio::test]
+    async fn db_temperature() {
+        let Ok(url) = std::env::var("DRIVELENS_TEST_DATABASE_URL") else { eprintln!("db_temperature skipped: DRIVELENS_TEST_DATABASE_URL is not set"); return };
+        let db = test_db(&url).await;
+        let key = "test-owner-key-temperature-0123456789abc";
+        let app = router(test_state(db.clone(), auth::AuthState::init(db.clone(), key, auth::OwnerKeyMode::Full).await));
+        let car: i32 = sqlx::query_scalar("INSERT INTO public.cars (name, model, efficiency) VALUES ('Temp Test Car', '3', 0.15) RETURNING id::int4")
+            .fetch_one(&db).await.unwrap();
+        // (days ago, km, rated km used, outside °C): mild 20 km × 20 rated km = 150 Wh/km; cold 20 km × 25.6 = 192 Wh/km (+28 %)
+        for (ago, km, used, temp) in [(10, 20.0, 20.0, Some(18.0)), (11, 20.0, 20.0, Some(20.0)), (12, 20.0, 20.0, Some(22.0)),
+                                      (40, 20.0, 25.6, Some(-1.0)), (41, 20.0, 25.6, Some(-2.0)), (42, 20.0, 25.6, Some(-3.0)),
+                                      (5, 1.0, 2.0, Some(-1.0)), (6, 20.0, 20.0, None), (800, 20.0, 40.0, Some(-1.0))] {
+            sqlx::query("INSERT INTO public.drives (start_date, end_date, distance, duration_min, car_id, start_rated_range_km, end_rated_range_km, outside_temp_avg)
+                VALUES ((now() AT TIME ZONE 'UTC') - make_interval(days => $1), (now() AT TIME ZONE 'UTC') - make_interval(days => $1) + interval '30 minutes',
+                        $2, 30, $3, 300, 300 - $4, $5)")
+                .bind(ago).bind(km).bind(car).bind(used).bind(temp).execute(&db).await.unwrap();
+        }
+        let (st, v) = send(&app, "GET", &format!("/api/cars/{car}/temperature"), Some(key), None).await;
+        assert_eq!(st, StatusCode::OK, "{v}");
+        assert_eq!((v["months"].as_i64(), v["skipped"].as_i64(), v["total"]["drive_count"].as_i64()), (Some(12), Some(2), Some(6)), "{v}");
+        assert_eq!(v["reference"]["wh_km"].as_f64(), Some(150.0), "{v}");
+        let b = v["bands"].as_array().unwrap();
+        assert_eq!((b[0]["min"].as_i64(), b[0]["wh_km"].as_f64(), b[0]["diff_pct"].as_f64(), b[0]["drive_count"].as_i64()),
+            (Some(-5), Some(192.0), Some(28.0), Some(3)), "{v}");
+        // all history adds the old cold drive; unknown car
+        let (_, all) = send(&app, "GET", &format!("/api/cars/{car}/temperature?months=0"), Some(key), None).await;
+        assert_eq!((all["months"].is_null(), all["from"].is_null(), all["bands"][0]["drive_count"].as_i64()), (true, true, Some(4)), "{all}");
+        assert_eq!(send(&app, "GET", "/api/cars/32000/temperature", Some(key), None).await.0, StatusCode::NOT_FOUND);
+    }
+
     /// api_level 25: repositionings (re-park at the same place) and places merged by alias, with the shared
     /// thresholds in drivelens.settings. Restores the default thresholds at the end.
     #[tokio::test]
@@ -1916,6 +1951,7 @@ fn router(state: AppState) -> Router {
         .route("/cars/{id}/tpms-history", get(summary::tpms_history))
         .route("/cars/{id}/timeline", get(timeline::timeline))
         .route("/cars/{id}/places", get(places::places))
+        .route("/cars/{id}/temperature", get(temperature::temperature))
         .route("/places/hidden", put(places::put_hidden))
         .route("/settings", get(repos::get).put(repos::put))
         .route("/charges", get(charges_route))
