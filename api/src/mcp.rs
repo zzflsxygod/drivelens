@@ -299,7 +299,9 @@ pub fn tool_list() -> Vec<Value> {
         tool("charging_costs", "Charging costs", "Charging cost statistics over the last N local months: cost per kWh and per 100 km per currency, split by home / \
             supercharger / other, with monthly values.",
             json!({"car_id": p_car(), "months": {"type": "integer", "minimum": 1, "maximum": 24, "description": "Months to look back (default 12)."}, "tz": p_tz()}), &[]),
-        tool("frequent_places", "Frequent places", "Places the car goes to most: arrivals, total and average stay (minutes), charging sessions and energy, first and last visit. Names only.",
+        tool("frequent_places", "Frequent places", "Places the car goes to most: arrivals, total and average stay (minutes), charging sessions and energy, first and last visit. Names only. \
+            A place with `home: true` is the owner's home (there can be more than one); leave it out when asked for the most visited places. \
+            Places the owner hid from the list are not returned; `hidden` in the response counts them.",
             json!({"car_id": p_car(), "days": {"type": "integer", "minimum": 1, "maximum": 36500, "description": "Only the last N days (default: all history)."},
                 "sort": {"type": "string", "enum": ["visits", "stay", "charges"], "description": "Sort order (default visits)."}, "limit": p_limit()}), &[]),
         tool("energy_by_temperature", "Energy by temperature", "How outside temperature changes energy use: drives grouped into 5 °C bands of average \
