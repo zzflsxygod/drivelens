@@ -98,15 +98,14 @@ nav .links a:hover{color:#fff}
 .mock h3{display:flex;justify-content:space-between;gap:10px}
 .mock h3 small{font-weight:400;font-size:13px;color:var(--muted)}
 .mock .desc{font-size:15px;color:var(--muted);margin:6px 0 16px}
-.dv{list-style:none;margin:0;padding:0;display:grid;gap:8px}
-.dv li{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 14px}
-.dv .r1{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
-.dv .rt{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.dv .r2{font-size:13px;color:var(--muted);margin-top:2px}
-.dv .fold{margin-top:8px;border:0;background:var(--sub);color:var(--ink2);font:600 13px "Noto Sans SC",sans-serif;padding:6px 12px;border-radius:999px;cursor:pointer;min-height:32px}
-.dv .rp{margin-top:8px;padding:8px 12px;border-left:3px solid var(--acc);background:var(--sub);border-radius:8px;font-size:13px}
-.dv .rp b{font-weight:600}
-.dsum{display:flex;justify-content:space-between;font-size:14px;color:var(--muted);margin-bottom:10px}
+.chat{display:grid;gap:10px}
+.chat .q{justify-self:end;max-width:85%;background:var(--acc);color:var(--accink);border-radius:16px 16px 4px 16px;padding:9px 14px;font-weight:600}
+.chat .a{max-width:92%;background:var(--card);border:1px solid var(--line);border-radius:16px 16px 16px 4px;padding:10px 14px;font-size:15px}
+.chat .tool{display:inline-block;font:600 12px ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--acc);background:var(--accsoft);border-radius:999px;padding:2px 10px;margin-bottom:6px}
+.pl.tp li{grid-template-columns:minmax(0,1fr) auto}
+.pl.tp .bar{grid-column:1/3}
+.pl li.base{border-color:var(--acc)}
+.pl .bar span.dim{opacity:.45}
 .note{font-size:13px;color:var(--muted);margin-top:12px}
 .pl .nm small{display:block;font-weight:400;font-size:12px;color:var(--muted)}
 .seg{display:inline-flex;background:var(--sub);border-radius:999px;padding:3px;margin-bottom:14px;flex-wrap:wrap}
@@ -172,7 +171,7 @@ footer .fl{display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start}
 <body>
 <nav><div class="wrap">
   <a class="logo" href="#top"><i aria-hidden="true"></i>DriveLens</a>
-  <div class="links"><a href="#screens" data-t="nav1">界面</a><a href="#features" data-t="nav2">功能</a><a href="#new" data-t="nav3">v1.7.0 新功能</a><a href="#how" data-t="nav4">工作方式</a><a href="#start" data-t="nav5">开始使用</a></div>
+  <div class="links"><a href="#screens" data-t="nav1">界面</a><a href="#features" data-t="nav2">功能</a><a href="#new" data-t="nav3">v1.8.0 新功能</a><a href="#how" data-t="nav4">工作方式</a><a href="#start" data-t="nav5">开始使用</a></div>
   <div class="lang" id="lang">
     <button type="button" id="lang-btn" aria-haspopup="true" aria-expanded="false" aria-controls="lang-menu"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg><span id="lang-cur">中文</span><svg class="chev" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
     <ul class="lang-menu" id="lang-menu" role="menu" hidden>
@@ -224,28 +223,29 @@ footer .fl{display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start}
 </div></section>
 
 <section class="band newband" id="new"><div class="wrap">
-  <span class="tag" data-t="ntag">v1.7.0 · 2026 年 12 月 8 日</span>
-  <h2 data-t="nh2">新版本：挪车不再算两次，同名地点合成一个</h2>
+  <span class="tag" data-t="ntag">v1.8.0 · 2026 年 12 月 10 日</span>
+  <h2 data-t="nh2">新版本：让 AI 助手读懂你的车，看清气温怎样影响能耗</h2>
   <p class="lead" data-t="nlead">下面两张是按新功能画的界面示意，数据为演示用。</p>
   <div class="two">
     <div class="mock">
-      <h3><span data-t="rph">挪车合并</span> <small data-t="mk">示意 · 演示数据</small></h3>
-      <p class="desc" data-t="rpd">停好车后又挪了几米（进车库、换车位），这段短行程会并进前一次到达，不再多算一次行程和一次到达。</p>
-      <div class="dsum"><span data-t="rpday">今天 · 2 次行程</span><span class="num" id="rpsum"></span></div>
-      <ul class="dv" id="drives"></ul>
-      <p class="note" data-t="rpset">设置 › 挪车合并：到达后多久内（默认 10 分钟）、多短（默认 1 km）的行程算挪车。里程和能耗仍然计入，和 TeslaMate 对得上。</p>
+      <h3><span data-t="aih">连接 AI 助手（MCP）</span> <small data-t="mk">示意 · 演示数据</small></h3>
+      <p class="desc" data-t="aid">你的服务器可以作为 MCP 服务器，让 Claude、ChatGPT 等 AI 助手用你自己的数据回答问题。只读，默认关闭。</p>
+      <div class="seg" id="ask" role="group"></div>
+      <div class="chat" id="chat" aria-live="polite"></div>
+      <p class="note" data-t="ainote">在 设置 › 连接 AI 助手 里打开，用连接码或只读 Token 连接；不返回 GPS 轨迹和坐标，随时可以在设备列表里断开。</p>
     </div>
     <div class="mock">
-      <h3><span data-t="plh">同名地点合成一个</span> <small data-t="mk">示意 · 演示数据</small></h3>
-      <p class="desc" data-t="pld">改成同一个名字的地址，或在同一个 TeslaMate 地理围栏里的地址，在常去地点里算作一个地方，到达次数、停留时间和充电都加在一起。</p>
+      <h3><span data-t="tph">气温与能耗</span> <small data-t="mk">示意 · 演示数据</small></h3>
+      <p class="desc" data-t="tpd">按室外气温每 5 °C 分段，看每公里能耗比 15–25 °C 时多多少。</p>
       <div class="seg" id="sort" role="group"></div>
-      <ol class="pl" id="places"></ol>
+      <ol class="pl tp" id="places"></ol>
+      <p class="note" data-t="tpnote">不计 2 km 以下的行程；行程很少的分段显示为浅色，不参与对比。</p>
     </div>
   </div>
   <div class="minor">
-    <div><h3 data-t="m1h">小问题修复</h3><p data-t="m1">缺少电量时显示「—」而不是「null%」；中文和日文的短日期按你所在时区显示；过去月份的地图标题不再写「本月」。</p></div>
-    <div><h3 data-t="m2h">服务器更新更快</h3><p data-t="m2">Watchtower 更新时 API 一秒内停止，不再等 10 秒被强制结束，正在处理的请求会先完成。</p></div>
-    <div><h3 data-t="m3h">天气数据提示</h3><p data-t="m3">很长的旅程一次取不全天气时会提示，剩下的下次打开时补齐。</p></div>
+    <div><h3 data-t="m1h">常去地点：自家置顶、可隐藏</h3><p data-t="m1">家固定在列表顶部，不再占第一名；不想排进来的地点可以隐藏，所有设备同步。</p></div>
+    <div><h3 data-t="m2h">首页布局</h3><p data-t="m2">在设置里用 ↑ ↓ 调整首页卡片的顺序，每台设备可以各有各的排法。</p></div>
+    <div><h3 data-t="m3h">设置可折叠</h3><p data-t="m3">点设置里的分类标题就能折叠，不常用的分类只占一行。</p></div>
   </div>
 </div></section>
 
@@ -302,7 +302,7 @@ docker compose -f docker-compose.yml -f docker-compose.drivelens.yml up -d drive
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const T={
 zh:{title:"DriveLens · TeslaMate 的开源 Web 应用",
-nav1:"界面",nav2:"功能",nav3:"v1.7.0 新功能",nav4:"工作方式",nav5:"开始使用",
+nav1:"界面",nav2:"功能",nav3:"v1.8.0 新功能",nav4:"工作方式",nav5:"开始使用",
 h1:"把 TeslaMate 的数据，变成每天想打开看的样子",
 sub:"DriveLens 是一个开源的 Web 应用，读取你自己服务器上的 TeslaMate 数据，用以手机为主的简洁界面展示车辆状态、行程、充电、月度报告和电池健康度。适用于 Tesla 车主的自建 TeslaMate。",
 ctaDemo:"试用演示模式",ctaApp:"打开网页版",ctaGh:"在 GitHub 上查看",
@@ -325,17 +325,15 @@ feats:[["首页车况","电量、续航、里程表、软件版本、车内外�
 ["导出数据","行程和充电导出成 CSV，单次行程或旅程导出成带时间戳的 GPX。"],
 ["地点和费用自定义","给地点改名、手动录入任意币种的充电费用，按地点或旅程名称搜索。"],
 ["三种语言与深色主题","中文、English、日本語，浅色和深色主题，还有不需要服务器的演示模式。"]],
-ntag:"v1.7.0 · 2026 年 12 月 8 日",nh2:"新版本：挪车不再算两次，同名地点合成一个",nlead:"下面两张是按新功能画的界面示意，数据为演示用。",
-rph:"挪车合并",mk:"示意 · 演示数据",rpd:"停好车后又挪了几米（进车库、换车位），这段短行程会并进前一次到达，不再多算一次行程和一次到达。",
-rpday:"今天 · 2 次行程",rpsum:"36.6 km",rpfold:n=>`含 ${n} 次挪车`,rptag:"挪车",
-dr:[["18:42","示例公司停车场 → Demo Home","18.4 km · 32 分钟"],["08:05","Demo Home → 示例公司停车场","18.1 km · 35 分钟"]],rp:["18:51","Demo Home → Demo Home","0.1 km · 2 分钟"],
-rpset:"设置 › 挪车合并：到达后多久内（默认 10 分钟）、多短（默认 1 km）的行程算挪车。里程和能耗仍然计入，和 TeslaMate 对得上。",
-plh:"同名地点合成一个",pld:"改成同一个名字的地址，或在同一个 TeslaMate 地理围栏里的地址，在常去地点里算作一个地方，到达次数、停留时间和充电都加在一起。",sortaria:"对比",
-sorts:["合并前","合并后"],fmt:v=>`${v} 次`,addrs:n=>`${n} 个地址`,
-pn:["Demo Home","示例公司停车场","示例超市"],
-m1h:"小问题修复",m1:"缺少电量时显示「—」而不是「null%」；中文和日文的短日期按你所在时区显示；过去月份的地图标题不再写「本月」。",
-m2h:"服务器更新更快",m2:"Watchtower 更新时 API 一秒内停止，不再等 10 秒被强制结束，正在处理的请求会先完成。",
-m3h:"天气数据提示",m3:"很长的旅程一次取不全天气时会提示，剩下的下次打开时补齐。",
+ntag:"v1.8.0 · 2026 年 12 月 10 日",nh2:"新版本：让 AI 助手读懂你的车，看清气温怎样影响能耗",nlead:"下面两张是按新功能画的界面示意，数据为演示用。",
+aih:"连接 AI 助手（MCP）",mk:"示意 · 演示数据",aid:"你的服务器可以作为 MCP 服务器，让 Claude、ChatGPT 等 AI 助手用你自己的数据回答问题。只读，默认关闭。",askaria:"示例问题",
+qa:[["充电费用","这个月充电花了多少钱？","charging_costs","这个月充了 14 次、共 186 kWh，花费 ¥4,120：在家 11 次 ¥2,380，超充 3 次 ¥1,740。比上个月少 ¥560。"],["电池","电池现在怎么样？","battery_health","按最近的充电估算，满电续航约 468 km，比新车时少 4.1%，走势平稳。"],["常去地点","上个月最常去哪里？","frequent_places","除了家，最常去的是「示例公司停车场」（19 次），其次是「示例超市」（7 次）。"]],
+ainote:"在 设置 › 连接 AI 助手 里打开，用连接码或只读 Token 连接；不返回 GPS 轨迹和坐标，随时可以在设备列表里断开。",
+tph:"气温与能耗",tpd:"按室外气温每 5 °C 分段，看每公里能耗比 15–25 °C 时多多少。",sortaria:"时间范围",sorts:["近 12 个月","全部"],
+base:"对比基准",few:"行程较少",tpnote:"不计 2 km 以下的行程；行程很少的分段显示为浅色，不参与对比。",
+m1h:"常去地点：自家置顶、可隐藏",m1:"家固定在列表顶部，不再占第一名；不想排进来的地点可以隐藏，所有设备同步。",
+m2h:"首页布局",m2:"在设置里用 ↑ ↓ 调整首页卡片的顺序，每台设备可以各有各的排法。",
+m3h:"设置可折叠",m3:"点设置里的分类标题就能折叠，不常用的分类只占一行。",
 hh2:"数据只在你自己的服务器和浏览器之间",hlead:"网页版只是静态文件，直接连接你的服务器，中间没有任何 DriveLens 后台。",
 n1:"DriveLens 网页版",n1s:"在你的手机或电脑浏览器里运行",n2s:"你服务器上的小型只读 API（Rust）",ro:"只读",n3:"TeslaMate 数据库",n3s:"PostgreSQL，表不会被修改",
 p1h:"地址和 Token 只存在本地",p1:"它们只保存在你的浏览器里，只会发送到你自己的服务器。",
@@ -350,7 +348,7 @@ foot:"DriveLens 由一个人开发维护，免费使用，采用 GNU AGPL-3.0-or
 fl1:"更新记录",fl2:"反馈问题",fl3:"请我喝杯咖啡"},
 
 en:{title:"DriveLens · open-source web app for TeslaMate",
-nav1:"Screens",nav2:"Features",nav3:"New in v1.7.0",nav4:"How it works",nav5:"Get started",
+nav1:"Screens",nav2:"Features",nav3:"New in v1.8.0",nav4:"How it works",nav5:"Get started",
 h1:"Your TeslaMate data, the way you actually want to see it",
 sub:"DriveLens is an open-source web app for your self-hosted TeslaMate. It reads the data on your own server and shows your car, drives, charging, monthly reports and battery health in a clean, mobile-first interface. Made for Tesla owners who run TeslaMate.",
 ctaDemo:"Try the demo",ctaApp:"Open the web app",ctaGh:"View on GitHub",
@@ -373,17 +371,15 @@ feats:[["Home","State of charge, range, odometer, software version, temperatures
 ["Data export","Export drives and charges as CSV, and a drive or journey as GPX with a timestamp on every point."],
 ["Your names and costs","Rename places, enter charging costs in any currency, and search by place or journey name."],
 ["Three languages, light and dark","English, 中文 and 日本語, light and dark themes, and a demo mode that needs no server."]],
-ntag:"v1.7.0 · December 8, 2026",nh2:"New: re-parking no longer counts twice, and same-name places are one place",nlead:"The two panels below are mock-ups of the new features, drawn with demo data.",
-rph:"Re-park merging",mk:"Mock-up · demo data",rpd:"Park, then move the car a few metres (into the garage, to the next bay): that short drive is merged into the arrival before it, so it no longer counts as an extra drive and arrival.",
-rpday:"Today · 2 drives",rpsum:"36.6 km",rpfold:n=>`Includes ${n} re-park`,rptag:"Re-park",
-dr:[["18:42","Sample office car park → Demo Home","18.4 km · 32 min"],["08:05","Demo Home → Sample office car park","18.1 km · 35 min"]],rp:["18:51","Demo Home → Demo Home","0.1 km · 2 min"],
-rpset:"Settings › Re-park merging: how soon after arriving (default 10 min) and how short (default 1 km) such a drive is. Distance and energy still count, so totals match TeslaMate.",
-plh:"Same-name places are one place",pld:"Addresses you renamed to the same name, or that lie in the same TeslaMate geofence, count as one place in Frequent places, with arrivals, time and charges added up.",sortaria:"Compare",
-sorts:["Before","After"],fmt:v=>`${v}×`,addrs:n=>`${n} addresses`,
-pn:["Demo Home","Sample office car park","Sample supermarket"],
-m1h:"Small fixes",m1:"\"—\" instead of \"null%\" for a missing battery level; short dates show your own day in every language; past months' maps no longer say \"this month\".",
-m2h:"Faster server updates",m2:"The API stops within a second when Watchtower updates it, instead of waiting 10 seconds to be killed; requests in progress finish first.",
-m3h:"Weather note",m3:"When a long journey can't get all its weather at once, the app says so; the rest fills in next time.",
+ntag:"v1.8.0 · December 10, 2026",nh2:"New: let an AI assistant read your car's data, and see how temperature changes your energy use",nlead:"The two panels below are mock-ups of the new features, drawn with demo data.",
+aih:"Connect an AI assistant (MCP)",mk:"Mock-up · demo data",aid:"Your server can act as an MCP server, so Claude, ChatGPT or another AI assistant can answer questions from your own data. Read-only and off by default.",askaria:"Example questions",
+qa:[["Charging cost","How much did charging cost this month?","charging_costs","14 sessions and 186 kWh this month, ¥4,120 in total: 11 at home for ¥2,380 and 3 at Superchargers for ¥1,740. That's ¥560 less than last month."],["Battery","How is my battery doing?","battery_health","From your recent charges, full range is about 468 km, 4.1% below new, and the trend is steady."],["Places","Where did I go most last month?","frequent_places","Besides home, \"Sample office car park\" (19 arrivals), then \"Sample supermarket\" (7)."]],
+ainote:"Turn it on in Settings › Connect AI assistant and connect with a connection code or a read-only token. GPS tracks and coordinates are never returned, and you can disconnect it any time in Devices.",
+tph:"Temperature & energy",tpd:"Energy per km for every 5 °C band of outside temperature, compared with 15–25 °C.",sortaria:"Period",sorts:["Last 12 months","All time"],
+base:"baseline",few:"few drives",tpnote:"Drives under 2 km are left out; bands with only a few drives are faded and not compared.",
+m1h:"Frequent places: home on top, hide places",m1:"Home is pinned at the top instead of taking first place, and you can hide places you don't want ranked, on every device.",
+m2h:"Home layout",m2:"Reorder the cards on Home with ↑ ↓ in Settings; each device keeps its own order.",
+m3h:"Foldable Settings",m3:"Tap a section title in Settings to fold it, so sections you rarely use take one line.",
 hh2:"Your data stays between your server and your browser",hlead:"The web app is static files that talk straight to your server. There is no DriveLens backend in between.",
 n1:"DriveLens web app",n1s:"Runs in the browser on your phone or computer",n2s:"A small read-only API on your server (Rust)",ro:"read-only",n3:"TeslaMate database",n3s:"PostgreSQL, tables are never changed",
 p1h:"Address and token stay on your device",p1:"They are stored only in your browser and sent only to your own server.",
@@ -398,7 +394,7 @@ foot:"DriveLens is built and maintained by one person, free to use and licensed 
 fl1:"Releases",fl2:"Report an issue",fl3:"Buy me a coffee"},
 
 ja:{title:"DriveLens · TeslaMate のためのオープンソース Web アプリ",
-nav1:"画面",nav2:"機能",nav3:"v1.7.0 の新機能",nav4:"しくみ",nav5:"はじめる",
+nav1:"画面",nav2:"機能",nav3:"v1.8.0 の新機能",nav4:"しくみ",nav5:"はじめる",
 h1:"TeslaMate のデータを、毎日開きたくなる画面に",
 sub:"DriveLens はオープンソースの Web アプリです。ご自身のサーバーにある TeslaMate のデータを読み、クルマの状態、走行、充電、月次レポート、バッテリー健全性を、スマートフォン向けのすっきりした画面で表示します。TeslaMate を自分で運用している Tesla オーナー向けです。",
 ctaDemo:"デモを試す",ctaApp:"Web アプリを開く",ctaGh:"GitHub で見る",
@@ -421,17 +417,15 @@ feats:[["ホーム","充電率、航続距離、走行距離計、ソフトウ�
 ["データの書き出し","走行と充電を CSV に、走行や旅のルートをタイムスタンプつきの GPX に書き出せます。"],
 ["名前と料金を自分で","場所の名前を変更、充電料金を通貨を問わず手入力、場所名や旅の名前で検索。"],
 ["3 言語とダークテーマ","日本語・English・中文、ライトとダークのテーマ、サーバー不要のデモモード。"]],
-ntag:"v1.7.0 · 2026 年 12 月 8 日",nh2:"新機能：駐車し直しを二重に数えず、同じ名前の場所はひとつに",nlead:"下の 2 つは新機能をもとに描いた画面イメージで、データはデモ用です。",
-rph:"駐車し直しをまとめる",mk:"イメージ · デモデータ",rpd:"駐車したあと数メートル動かした（車庫に入れた、隣の区画に移した）短い走行は、その前の到着にまとめられ、走行回数や到着回数に数えなくなりました。",
-rpday:"今日 · 走行 2 回",rpsum:"36.6 km",rpfold:n=>`駐車し直し ${n} 回を含む`,rptag:"駐車し直し",
-dr:[["18:42","サンプル 会社の駐車場 → Demo Home","18.4 km · 32 分"],["08:05","Demo Home → サンプル 会社の駐車場","18.1 km · 35 分"]],rp:["18:51","Demo Home → Demo Home","0.1 km · 2 分"],
-rpset:"設定 › 駐車し直しのまとめ：到着後どのくらい以内（既定 10 分）、どのくらい短い（既定 1 km）走行を対象にするか。距離と電力量は合計に含むので、TeslaMate と一致します。",
-plh:"同じ名前の場所はひとつに",pld:"同じ名前に変更した住所や、同じ TeslaMate ジオフェンス内の住所は、よく行く場所でひとつの場所として数え、到着回数・滞在時間・充電を合算します。",sortaria:"比較",
-sorts:["まとめる前","まとめた後"],fmt:v=>`${v} 回`,addrs:n=>`住所 ${n} 件`,
-pn:["Demo Home","サンプル 会社の駐車場","サンプル スーパー"],
-m1h:"細かな修正",m1:"電池残量がないときは「null%」ではなく「—」；中国語と日本語の短い日付はお使いのタイムゾーンで表示；過去の月の地図に「今月」と出なくなりました。",
-m2h:"サーバーの更新が速く",m2:"Watchtower の更新時、API は 10 秒待って強制終了されるのではなく、処理中のリクエストを終えて 1 秒以内に止まります。",
-m3h:"天気データのお知らせ",m3:"長い旅で天気を一度に取りきれないときはお知らせし、残りは次に開いたときに補います。",
+ntag:"v1.8.0 · 2026 年 12 月 10 日",nh2:"新機能：AI アシスタントがクルマのデータを読み、気温と電費の関係が見える",nlead:"下の 2 つは新機能をもとに描いた画面イメージで、データはデモ用です。",
+aih:"AI アシスタントと接続（MCP）",mk:"イメージ · デモデータ",aid:"サーバーが MCP サーバーとして動き、Claude や ChatGPT などの AI アシスタントがあなた自身のデータで質問に答えます。読み取り専用で、初期状態はオフです。",askaria:"質問の例",
+qa:[["充電料金","今月の充電料金はいくら？","charging_costs","今月は 14 回・186 kWh、合計 ¥4,120 です。自宅 11 回 ¥2,380、スーパーチャージャー 3 回 ¥1,740。先月より ¥560 少なめです。"],["バッテリー","バッテリーの状態は？","battery_health","最近の充電から推定すると満充電の航続距離は約 468 km、新車時より 4.1% 少なく、推移は安定しています。"],["よく行く場所","先月よく行った場所は？","frequent_places","自宅を除くと「サンプル 会社の駐車場」（19 回）、次に「サンプル スーパー」（7 回）です。"]],
+ainote:"設定 › AI アシスタントと接続 でオンにし、接続コードか読み取り専用トークンで接続します。GPS の軌跡や座標は返さず、デバイス一覧からいつでも切断できます。",
+tph:"気温と電費",tpd:"外気温 5 °C ごとに、1 km あたりの電力量が 15–25 °C のときよりどれだけ多いかを表示します。",sortaria:"期間",sorts:["直近 12 か月","全期間"],
+base:"比較の基準",few:"走行が少ない",tpnote:"2 km 未満の走行は含みません。走行が少ない区間は薄く表示し、比較しません。",
+m1h:"よく行く場所：自宅を上に固定、非表示も",m1:"自宅は 1 位ではなく一覧の上に固定。ランキングに入れたくない場所は非表示にでき、すべての端末に反映されます。",
+m2h:"ホームのレイアウト",m2:"設定の ↑ ↓ でホームのカードを並べ替え。端末ごとに別の並びにできます。",
+m3h:"設定を折りたたみ",m3:"設定の見出しをタップすると折りたためるので、あまり使わない項目は 1 行だけに。",
 hh2:"データはあなたのサーバーとブラウザのあいだだけ",hlead:"Web アプリは静的ファイルで、あなたのサーバーに直接つながります。間に DriveLens のバックエンドはありません。",
 n1:"DriveLens Web アプリ",n1s:"スマートフォンや PC のブラウザで動作",n2s:"あなたのサーバー上の小さな読み取り専用 API（Rust）",ro:"読み取り専用",n3:"TeslaMate データベース",n3s:"PostgreSQL、テーブルは変更しません",
 p1h:"アドレスとトークンは端末の中だけ",p1:"ブラウザにだけ保存され、ご自身のサーバーにだけ送られます。",
@@ -458,28 +452,28 @@ const icons=['<path d="M5 13l1.6-4.4A2 2 0 0 1 8.5 7.3h7a2 2 0 0 1 1.9 1.3L19 13
  '<path d="M6 3h8l4 4v14H6zM14 3v4h4M9 13h6M9 17h6"/>',
  '<path d="M4 7h10M4 12h16M4 17h7"/><circle cx="18" cy="7" r="2"/>',
  '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>'];
-/* 地点合并示意：演示数据 [名称序号, 到达次数] */
-const before=[[0,31],[1,22],[0,14],[2,11],[2,6]];
-let L='zh',cur=1,open=true;
+/* 气温与能耗示意：演示数据 [分段下限 °C, 近 12 个月 Wh/km, 行程数, 全部 Wh/km, 行程数] */
+const temps=[[-5,212,4,214,9],[0,186,38,189,71],[5,171,52,173,118],[10,162,61,163,140],[15,153,74,154,171],[20,151,69,152,160],[25,158,47,160,102],[30,166,12,168,30]];
+let L='zh',cur=0,q=0;
 const $=id=>document.getElementById(id);
-const sh=$('shots'),ol=$('places'),seg=$('sort');
+const sh=$('shots'),ol=$('places'),seg=$('sort'),ask=$('ask');
 const renderPlaces=()=>{
-  const t=T[L];
-  let rows=before.map(([k,v])=>[k,v,1]);
-  if(cur===1){const m={};before.forEach(([k,v])=>{m[k]=m[k]||[k,0,0];m[k][1]+=v;m[k][2]++});rows=Object.values(m)}
-  rows.sort((a,b)=>b[1]-a[1]);
-  const max=rows[0][1];
-  ol.innerHTML=rows.map((r,n)=>`<li><span class="rk">${n+1}</span><span class="nm">${esc(t.pn[r[0]])}${r[2]>1?`<small>${esc(t.addrs(r[2]))}</small>`:''}</span><span class="v num">${esc(t.fmt(r[1]))}</span><div class="bar"><span style="width:${Math.max(4,r[1]/max*100)}%"></span></div></li>`).join('');
+  const t=T[L],o=cur*2;
+  const rows=temps.map(r=>({lo:r[0],v:r[1+o],n:r[2+o]}));
+  const bw=rows.filter(r=>r.lo===15||r.lo===20);
+  const base=bw.reduce((a,r)=>a+r.v*r.n,0)/bw.reduce((a,r)=>a+r.n,0);
+  const max=Math.max(...rows.map(r=>r.v));
+  ol.innerHTML=rows.map(r=>{
+    const few=r.n<10,isb=r.lo===15||r.lo===20,d=Math.round((r.v/base-1)*100);
+    const sub=isb?t.base:few?t.few:(d>0?'+':'')+d+'%';
+    return `<li${isb?' class="base"':''}><span class="nm num">${r.lo}–${r.lo+5} °C<small>${esc(sub)}</small></span><span class="v num">${r.v} Wh/km</span><div class="bar"><span${few?' class="dim"':''} style="width:${Math.max(4,r.v/max*100)}%"></span></div></li>`;
+  }).join('');
   seg.querySelectorAll('button').forEach((b,j)=>b.setAttribute('aria-pressed',String(j===cur)));
 };
-const renderDrives=()=>{
-  const t=T[L];
-  const li=([tm,rt,st],extra='')=>`<li><div class="r1"><span class="rt">${esc(rt)}</span><span class="num">${esc(tm)}</span></div><div class="r2 num">${esc(st)}</div>${extra}</li>`;
-  const fold=`<button type="button" class="fold" id="rpfold" aria-expanded="${open}" aria-controls="rpbox">${esc(t.rpfold(1))} ${open?'▾':'▸'}</button>`+
-    `<div class="rp" id="rpbox"${open?'':' hidden'}><div class="r1"><span><b>${esc(t.rptag)}</b> · ${esc(t.rp[1])}</span><span class="num">${esc(t.rp[0])}</span></div><div class="r2 num">${esc(t.rp[2])}</div></div>`;
-  $('drives').innerHTML=li(t.dr[0],fold)+li(t.dr[1]);
-  $('rpsum').textContent=t.rpsum;
-  $('rpfold').addEventListener('click',()=>{open=!open;renderDrives()});
+const renderChat=()=>{
+  const t=T[L],[,qq,tool,a]=t.qa[q];
+  $('chat').innerHTML=`<div class="q">${esc(qq)}</div><div class="a"><span class="tool">${esc(tool)}</span><div>${esc(a)}</div></div>`;
+  ask.querySelectorAll('button').forEach((b,j)=>b.setAttribute('aria-pressed',String(j===q)));
 };
 const apply=l=>{
   L=T[l]?l:'zh';const t=T[L];
@@ -493,7 +487,10 @@ const apply=l=>{
   sh.innerHTML=shotFiles.map((f,i)=>`<figure><img loading="lazy" src="shots/${f}" alt="${esc(t.shots[i])}"><figcaption>${esc(t.shots[i])}</figcaption></figure>`).join('');
   $('prev').setAttribute('aria-label',t.prev);$('next').setAttribute('aria-label',t.next);
   $('feat').innerHTML=t.feats.map(([h,d],i)=>`<div class="f"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[i]}</svg></div><h3>${esc(h)}</h3><p>${esc(d)}</p></div>`).join('');
-  renderDrives();
+  ask.setAttribute('aria-label',t.askaria);
+  ask.innerHTML=t.qa.map((x,j)=>`<button type="button">${esc(x[0])}</button>`).join('');
+  ask.querySelectorAll('button').forEach((b,j)=>b.addEventListener('click',()=>{q=j;renderChat()}));
+  renderChat();
   seg.setAttribute('aria-label',t.sortaria);
   seg.innerHTML=t.sorts.map((s,j)=>`<button type="button" id="sort-${j}">${esc(s)}</button>`).join('');
   seg.querySelectorAll('button').forEach((b,j)=>b.addEventListener('click',()=>{cur=j;renderPlaces()}));
