@@ -52,18 +52,20 @@ function chart(d: Temperature, big: boolean) {
   const base = Math.floor(Math.min(...vals, d.reference.wh_km ?? Infinity) * 0.8 / 10) * 10;
   const y = (v: number) => T + ih - ih * Math.max(v - base, 0) / Math.max(max - base, 1);
   const bw = iw / bands.length;
+  // each bar is labelled with its whole band ("5–10"), smaller when many bands share the width
+  const fs = bands.length > 8 ? ` style="font-size:${bands.length > 10 ? 7 : 8.5}px"` : "";
   const bars = bands.map((b, i) => {
     const v = vals[i], h = T + ih - y(v), cx = L + i * bw + bw / 2, x = L + i * bw + bw * 0.18;
     return `<rect x="${x.toFixed(1)}" y="${(T + ih - h).toFixed(1)}" width="${(bw * 0.64).toFixed(1)}" height="${Math.max(h, 1).toFixed(1)}" rx="3"
         style="fill:${color(b, d.reference)}" opacity="${b.low_data ? 0.3 : 0.9}"/>
-      <text x="${cx.toFixed(1)}" y="${H - 6}" text-anchor="middle" class="ct">${deg(b.min)}</text>
+      <text x="${cx.toFixed(1)}" y="${H - 6}" text-anchor="middle" class="ct"${fs}>${deg(b.min)}–${deg(b.max)}</text>
       ${big && !b.low_data ? `<text x="${cx.toFixed(1)}" y="${(T + ih - h - 4).toFixed(1)}" text-anchor="middle" class="ct on">${n(b.wh_km, 0)}</text>` : ""}`;
   }).join("");
   const ref = d.reference.wh_km;
   const line = ref != null ? `<line x1="${L}" x2="${W - R}" y1="${y(ref).toFixed(1)}" y2="${y(ref).toFixed(1)}"
       stroke="var(--green)" stroke-dasharray="3 3" stroke-width="1" opacity="0.7"/>` : "";
   return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="${esc(t("temp.chartLabel"))}">${line}${bars}</svg>
-    <div class="muted small-note" style="display:flex;justify-content:space-between"><span>${t("temp.axis")}</span><span>Wh/km</span></div>`;
+    <div class="muted small-note" style="display:flex;justify-content:space-between"><span>${t("temp.axis")}</span>${big ? "<span>Wh/km</span>" : ""}</div>`;
 }
 
 export function temperatureCardHTML(d: Temperature) {
