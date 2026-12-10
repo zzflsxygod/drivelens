@@ -27,6 +27,7 @@ import { mountNotifications, initNotificationClicks } from "./notify";
 import { initOverlayScrollbar } from "./scrollbar";
 import { DriveMap, effectiveTheme, speedColorToolsHtml, bindSpeedColorToggle, speedColorMax, clampSpeedColorMax } from "./map";
 import { showReport as renderReport, nowMonth } from "./report";
+import { homeOrder, mountHomeLayout, type HomeModule } from "./homelayout";
 import { showYear as renderYear, nowYear, seasonalYear } from "./year";
 import { showTimeline, timelineDay } from "./timeline";
 import { showPlaces, showPlace, placesCardHTML, type PlacesResp, type PlacesNav } from "./places";
@@ -506,6 +507,7 @@ function showSettings() {
     <label id="tpms-bar-label">${t("set.tpmsBar")}<span class="unit-field"><input id="tpmsbar" type="number" inputmode="decimal" min="1.5" max="4" step="0.1" autocomplete="off" enterkeyhint="done" aria-describedby="tpmsbar-hint" value="${tpmsWarnBar()}" ${tpmsWarnOn() ? "" : "disabled"}><span class="unit-suf" aria-hidden="true">${t("set.tpmsUnit")}</span></span></label>
     <p class="muted" id="tpmsbar-hint">${t("set.tpmsHint")}</p>
     </div>`}
+    <div id="home-layout-slot"></div>
     <div id="repos-slot"></div>
     <div id="notify-slot"></div>
     <div id="pwa-slot"></div>
@@ -516,6 +518,7 @@ function showSettings() {
     ${aboutCardHTML()}
     ${supportCardHTML()}`;
   mountInstallCard();
+  mountHomeLayout(document.getElementById("home-layout-slot")!);
   void mountRepositionSettings(document.getElementById("repos-slot")!);
   mountNotifications(document.getElementById("notify-slot")!);
   mountDevices(document.getElementById("dev-slot")!, leftServer);
@@ -862,6 +865,15 @@ function lastChargeHTML(a: Activity) {
     </div>`;
 }
 
+/** Skeletons of the Home sections that always load; the optional cards (battery, vampire, cc, temp, places) start empty. */
+const HOME_SKELETON: Partial<Record<HomeModule, string>> = {
+  map: `<div class="section-title">${sk("40%")}</div><div class="map-ph sk"></div>`,
+  month: `<div class="section-title">${sk("30%")}</div>${skGrid(6)}`,
+  drive: `<div class="section-title">${sk("25%")}</div>${skCard()}`,
+  charge: `<div class="section-title">${sk("25%")}</div>${skCard()}`,
+  totals: `<div class="section-title">${sk("20%")}</div>${skGrid(3)}`,
+};
+
 let homeGen = 0;
 
 async function showHome() {
@@ -873,16 +885,7 @@ async function showHome() {
       <div class="pull-hint" id="pull">${t("home.pull")}</div>
       <div id="stale" class="stale" hidden></div>
       <div class="hero" id="sec-hero">${heroSkeleton()}</div>
-      <div id="sec-map"><div class="section-title">${sk("40%")}</div><div class="map-ph sk"></div></div>
-      <div id="sec-month"><div class="section-title">${sk("30%")}</div>${skGrid(6)}</div>
-      <div id="sec-battery"></div>
-      <div id="sec-vampire"></div>
-      <div id="sec-cc"></div>
-      <div id="sec-temp"></div>
-      <div id="sec-places"></div>
-      <div id="sec-drive"><div class="section-title">${sk("25%")}</div>${skCard()}</div>
-      <div id="sec-charge"><div class="section-title">${sk("25%")}</div>${skCard()}</div>
-      <div id="sec-totals"><div class="section-title">${sk("20%")}</div>${skGrid(3)}</div>
+      ${homeOrder().map(m => `<div id="sec-${m}">${HOME_SKELETON[m] ?? ""}</div>`).join("")}
     </div>`;
   view.querySelector("[data-refresh]")?.addEventListener("click", showHome);
   settleScroll({ forwardTop: false });   // restore after back; tab switch scrolls to top itself
