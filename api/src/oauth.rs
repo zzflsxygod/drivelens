@@ -512,14 +512,15 @@ label{display:block;font-weight:600;margin:14px 0 6px}input{width:100%;font:600 
 .btns{display:flex;gap:8px;margin-top:16px}button{flex:1;font:600 15px system-ui,sans-serif;padding:11px;border-radius:8px;border:1px solid var(--line);background:transparent;color:var(--text);cursor:pointer}
 button.primary{background:var(--accent);border-color:var(--accent);color:var(--ink)}.brand{font:700 13px ui-monospace,monospace;letter-spacing:.08em;color:var(--accent);margin-bottom:14px}code{font-family:ui-monospace,monospace}";
 
-/// `redirect_origin`: the client's redirect origin, allowed in `form-action` (browsers apply it to the redirect after
-/// the form post as well).
-fn html(lang: Lang, title: &str, body: &str, redirect_origin: Option<&str>) -> Response {
+/// `form_targets`: extra `form-action` sources for the redirect back to the client. Browsers apply `form-action` to
+/// the redirect after the form post and to every redirect that follows it, so a client whose callback redirects
+/// again (Meta's Muse: agent.meta.ai → muse.ai) needs more than its registered origin; see `form_targets`.
+fn html(lang: Lang, title: &str, body: &str, form_targets: Option<&str>) -> Response {
     let doc = format!("<!doctype html><html lang=\"{}\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\
         <meta name=\"robots\" content=\"noindex\"><title>{}</title><style>{CSS}</style></head><body><main><div class=\"brand\">DRIVELENS</div>{body}</main></body></html>",
         lang.code(), esc(title));
     let csp = format!("default-src 'none'; style-src 'unsafe-inline'; form-action 'self'{}; frame-ancestors 'none'; base-uri 'none'",
-        redirect_origin.map(|o| format!(" {o}")).unwrap_or_default());
+        form_targets.map(|o| format!(" {o}")).unwrap_or_default());
     (StatusCode::OK, [(header::CONTENT_TYPE, "text/html; charset=utf-8".to_string()), (header::CACHE_CONTROL, "no-store".into()),
         (header::X_FRAME_OPTIONS, "DENY".into()), (header::REFERRER_POLICY, "no-referrer".into()), (header::CONTENT_SECURITY_POLICY, csp)],
         doc).into_response()
@@ -553,13 +554,27 @@ fn page(lang: Lang, client: &str, redirect: &str, p: &AuthorizeParams, error: Op
         err = error.map(|e| format!("<p class=\"err\" role=\"alert\">{}</p>", esc(e))).unwrap_or_default(),
         device = esc(&lang.t(T::Device).replace("{name}", &device_name(client))),
         cancel = esc(lang.t(T::Cancel)), connect = esc(lang.t(T::Connect)));
-    let origin = Url::parse(redirect).ok().map(|u| u.origin().ascii_serialization()).filter(|o| o != "null");
-    html(lang, &title, &body, origin.as_deref())
+    html(lang, &title, &body, form_targets(redirect).as_deref())
+}
+
+/// `form-action` sources for the redirect after the form post: any https URL for an https redirect URI (its callback
+/// may redirect on to another host), only the exact origin for a loopback redirect URI.
+fn form_targets(redirect: &str) -> Option<String> {
+    let u = Url::parse(redirect).ok()?;
+    if u.scheme() == "https" { return Some("https:".into()); }
+    Some(u.origin().ascii_serialization()).filter(|o| o != "null")
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn form_action_follows_redirect_chain() {
+        assert_eq!(form_targets("https://agent.meta.ai/api/hatch/oauth/callback").as_deref(), Some("https:"), "callback may redirect to another https host");
+        assert_eq!(form_targets("http://localhost:3118/callback").as_deref(), Some("http://localhost:3118"));
+        assert_eq!(form_targets("not a url"), None);
+    }
 
     #[test]
     fn redirects() {
