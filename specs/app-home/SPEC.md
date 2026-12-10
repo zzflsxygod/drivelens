@@ -18,7 +18,7 @@ temperatures, location on a map, this month at a glance, the latest drive and ch
 ### 2.1 In scope
 
 - Choosing which car to show when Home opens (`currentCarId`) and remembering it.
-- The Home layout and its sections: hero (vehicle card), location map, this month, latest drive, latest charge, all-time totals.
+- The Home layout and its sections: hero (vehicle card), location map, this month, latest drive, latest charge, all-time totals; the user-chosen section order and its Settings card (`app/src/homelayout.ts`).
 - The per-car Home snapshot cache in `localStorage`, the "cached data" indicator, and the three background requests.
 - Per-section loading skeletons, error boxes with Retry, the refresh button and pull-to-refresh.
 - Hiding the monthly-report entry points when the server is too old (`applyFeatureGates`, Home part).
@@ -46,6 +46,7 @@ temperatures, location on a map, this month at a glance, the latest drive and ch
 - **Used by:** `app-shell` (Home tab, refresh after car change, root back target, `openView` default); `app-records`, `app-journeys`, `app-insights` (`currentCarId()` to pick the car, `showHome` as back target) (src: app/src/main.ts:217, 814, 832).
 - **Provided interface (storage keys owned):**
   - `drivelens-last-car` — id of the last car shown (demo mode: `drivelens-demo~last-car`) (src: app/src/main.ts:567; app/src/demo.ts:22).
+  - `drivelens-layout-home` — JSON `{order?: string[], hidden?: string[]}`, the Home card order chosen in Settings (demo mode: `drivelens-demo~layout-home`); device-local, not a server cache, so a server switch keeps it (HOME-095 – HOME-099) (src: `app/src/homelayout.ts`).
   - `drivelens-home-<carId>` — JSON `{status?, activity?, stats?, savedAt?}` (demo mode: `drivelens-demo~home-<carId>`) (src: app/src/main.ts:565, 568-574).
 
 ## 3. External behavior
@@ -125,6 +126,14 @@ temperatures, location on a map, this month at a glance, the latest drive and ch
 - **HOME-093** When the server supports `places`, Home SHALL request `GET /api/cars/{id}/places?days=90&limit=3` and, when it returns places, show a "Frequent places" card (after the charging cost card, and the temperature card since API level 28) with the top three by arrivals; tapping it SHALL open the places page (AINS-170). On older servers, on errors or with no places the card SHALL be omitted. (src: app/src/main.ts `showHome`; app/src/places.ts `placesCardHTML`) **Since API level 27** it SHALL request `limit=4` and leave home places out of the top three (hidden places are not sent).
 
 - **HOME-094** When the server supports `temperature`, Home SHALL request `GET /api/cars/{id}/temperature?months=12` and, when it counts any drive, show a "Temperature & energy" card after the charging cost card with the headline (AINS-181) and a small Wh/km bar chart; tapping it SHALL open the temperature page (AINS-180). On older servers, on errors or with no drives the card SHALL be omitted. (src: app/src/main.ts `showHome`; app/src/temperature.ts `temperatureCardHTML`)
+
+### 3.10 Home layout (card order)
+
+- **HOME-095** When Home renders, the system SHALL keep the vehicle card (hero) first and place the other sections — map, this month, battery, vampire, charging cost, temperature, frequent places, latest drive, latest charge, all time — in the order stored in `drivelens-layout-home`, or in that default order when nothing is stored. Optional cards keep their slot and stay empty when the server lacks them or the request fails, as before. (src: `app/src/main.ts` `showHome`, `HOME_SKELETON`; `app/src/homelayout.ts` `homeOrder`)
+- **HOME-096** When reading the stored order, the system SHALL drop unknown ids and duplicates, and insert each section missing from it right after the section that precedes it in the default order (first when none does), so cards added in later versions appear near their default place. Unreadable storage SHALL mean the default order. (src: `app/src/homelayout.ts` `homeOrder`)
+- **HOME-097** Settings SHALL show a "Home layout" card listing the vehicle card as fixed on top and every movable section with Move up / Move down buttons (disabled at the ends) and a "Restore default order" button (disabled when the order is the default). A section whose server feature is missing (battery `insights`, `vampire`, `chargingCost`, `temperature`, `places`) SHALL not be listed; moving swaps with the nearest listed neighbour, so unlisted sections keep their slots. After a move, focus SHALL stay on the moved section's button. (src: `app/src/homelayout.ts` `mountHomeLayout`; `app/src/main.ts` `showSettings`)
+- **HOME-098** The order SHALL be stored on this device only (`localStorage`, demo namespace in demo mode), available on read-only devices too, and SHALL NOT be sent to the server. Restoring the default SHALL remove the stored order. Confirmed (owner decision, 2026-12-10): device-local, no server sync, no API level change.
+- **HOME-099** Sections SHALL only be reordered, not hidden: several pages are reachable only from their Home card (monthly report and year in review from this month; battery, parking drain, charging costs, temperature and frequent places from their cards; timeline and TPMS history from the vehicle card). Confirmed (owner decision, 2026-12-10). The stored format reserves `hidden` for a later version, which must first give those pages another entry point.
 
 ## 4. Key design decisions
 

@@ -1072,3 +1072,15 @@ button.badge-link { border: 0; font: inherit; font-size: 12px; font-weight: 700;
 .rp-kid:last-child { border-bottom: 0; }
 .rp-kid svg { width: 13px; height: 13px; vertical-align: -2px; }
 .rp-note .pl-dir { margin: 0 4px 0 0; }
+
+/* Settings › Home layout (homelayout.ts) */
+.hl-list { list-style: none; margin: 6px 0 4px; padding: 0; }
+.hl-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; padding: 4px 0; border-top: 1px solid var(--line); }
+.hl-row:first-child { border-top: 0; }
+.hl-name { font-size: 14.5px; font-weight: 500; min-width: 0; }
+.hl-fixed .hl-name { color: var(--muted); }
+.hl-fixed .small { font-size: 12.5px; }
+.hl-btns { display: flex; gap: 8px; flex: none; }
+.hl-btn { width: 38px; height: 38px; }
+.hl-btn .ic { width: 18px; height: 18px; }
+.hl-btn:disabled { opacity: .35; cursor: default; }
