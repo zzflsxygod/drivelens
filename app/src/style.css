@@ -1046,6 +1046,11 @@ button.badge-link { border: 0; font: inherit; font-size: 12px; font-weight: 700;
 .pl-hint { margin: 12px 2px 4px; }
 .pl-dir { flex: none; font-size: 11.5px; font-weight: 600; padding: 1px 8px; border-radius: var(--r-pill); color: var(--accent); border: 1px solid var(--line-2); }
 .pl-dir.out { color: var(--muted); }
+.pl-hidden { opacity: .6; }
+.pl-hidden-head { display: flex; align-items: center; justify-content: space-between; margin: 14px 2px 8px; }
+.pl-state { display: flex; gap: 6px; flex-wrap: wrap; margin: 10px 0 0; }
+.pl-actions { margin: 12px 0 4px; }
+.pl-act-note { margin: 0 2px 12px; }
 #pl-tabs { margin-top: 4px; }
 .rp-badge { margin-left: 6px; }
 /* re-parks folded under a drive (api_level 25) */

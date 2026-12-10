@@ -21,7 +21,9 @@ interface State { day: string; aliases: Record<number, { name: string; at: numbe
   /** shared re-park thresholds (api_level 25, GET/PUT /api/settings); absent = defaults */
   reposition?: { minutes: number; km: number };
   /** MCP switch (api_level 26, PUT /api/settings `mcp`); absent = on, so the demo shows the whole card */
-  mcp?: boolean }
+  mcp?: boolean;
+  /** address ids hidden from frequent places (api_level 27, PUT /api/places/hidden); absent = none */
+  hiddenPlaces?: number[] }
 const SKEY = "drivelens-demo-state";
 let db: DB; let st: State;
 const tokyoDay = (ms: number) => new Date(ms + 9 * 3600e3).toISOString().slice(0, 10);
@@ -943,6 +945,7 @@ function places(q: URLSearchParams) {
   if (days != null && !(Number.isInteger(days) && days >= 1 && days <= 36500)) return err(400, "days must be 1-36500");
   const limit = Math.min(200, Math.max(1, Number(q.get("limit") ?? 50) || 50));
   const only = q.get("address_id") == null ? null : Number(q.get("address_id"));
+  const v27 = DEMO_API_LEVEL >= 27, withHidden = only != null || q.get("include_hidden") === "true";
   const since = days == null ? -Infinity : db.now - days * 86400e3;
   type P = { key: string; aid: number; aids: Set<number>; arrivals: number; stay: number; stays: number; charges: number; kwh: number; first: number; last: number; lastArr: number;
     lastCh: number; geo: number | null; lat: number | null; lng: number | null };
@@ -974,7 +977,16 @@ function places(q: URLSearchParams) {
     charges: (a, b) => b.charges - a.charges || b.kwh - a.kwh,
   };
   rows.sort((a, b) => key[sort](a, b) || b.last - a.last || a.aid - b.aid);
-  return ok({ days, sort, total: rows.length, places: rows.slice(0, limit).map(x => ({
+  // api_level 27, as places.rs: hidden = any address hidden; home = a `home` category, else the inferred home address
+  const hid = new Set(st.hiddenPlaces ?? []), cats = Object.entries(st.categories);
+  const anyHome = cats.some(([, c]) => c.category === "home"), inferred = homeAddr(db.now);
+  const isHidden = (x: P) => [...x.aids].some(a => hid.has(a));
+  const isHome = (x: P) => anyHome ? [...x.aids].some(a => st.categories[a]?.category === "home")
+    : inferred != null && x.aids.has(inferred) && ![...x.aids].some(a => st.categories[a]);
+  const hiddenN = v27 ? rows.filter(isHidden).length : 0;
+  const listed = v27 && !withHidden ? rows.filter(x => !isHidden(x)) : rows;
+  return ok({ days, sort, total: listed.length, ...(v27 ? { hidden: hiddenN } : {}), places: listed.slice(0, limit).map(x => ({
+    ...(v27 ? { hidden: isHidden(x), home: isHome(x) } : {}),
     address_id: x.aid, address_ids: [...x.aids].sort((a, b) => a - b), name: place(x.aid, x.geo), alias: aliasOf(x.aid), geofence: geo(x.geo)?.name ?? null, city: addr(x.aid)?.city ?? null,
     lat: x.lat, lng: x.lng, arrivals: x.arrivals, stay_min: x.stay, avg_stay_min: x.stays ? Math.floor(x.stay / x.stays) : null,
     charges: x.charges, energy_kwh: r1(x.kwh), first_visit: TS(x.first), last_visit: TS(x.last) })) });
@@ -1042,6 +1054,15 @@ export function handle(method: string, url: string, body: unknown): Res {
   if (p === "/api/charges") { const aid = q.get("address_id"), aids = idList(q);
     return list(db.charges.filter(c => (aid == null || c.addr === Number(aid)) && (!aids || aids.has(c.addr))), q, chargeJson); }
   if (p === "/api/settings") return settings(M, B);
+  if (p === "/api/places/hidden" && M === "PUT" && DEMO_API_LEVEL >= 27) {
+    const ids = B.address_ids, hide = B.hidden;
+    if (!Array.isArray(ids) || !ids.length || ids.length > 200) return err(400, "address_ids must list 1-200 ids");
+    if (!ids.every(x => Number.isInteger(x) && x >= 1 && x <= 2147483647)) return err(400, "address_ids must be address ids");
+    const set = new Set(st.hiddenPlaces ?? []);
+    for (const x of ids as number[]) if (hide === true) set.add(x); else set.delete(x);
+    st.hiddenPlaces = [...set].sort((a, b) => a - b); commit();
+    return ok({ hidden: st.hiddenPlaces });
+  }
   if ((m = p.match(/^\/api\/charges\/(\d+)$/))) { const c = chargeById(Number(m[1])); return c ? ok({ ...chargeJson(c), ...sessionKind(c), points: chargePoints(c) }) : err(404, "not found"); }
   if ((m = p.match(/^\/api\/charges\/(\d+)\/cost$/))) {
     const c = chargeById(Number(m[1])); if (!c) return err(404, "charge not found");

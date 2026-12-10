@@ -70,7 +70,7 @@ pub(crate) fn rp_sql(c: Cfg, al: &str) -> String {
 }
 
 const SETTINGS_PRIVS: &str = "SELECT,INSERT,UPDATE,DELETE";
-const SETTINGS_MISSING: &str = "settings table drivelens.settings is missing or not writable; run deploy/setup.sql and restart the API (see docs/install.md)";
+pub(crate) const SETTINGS_MISSING: &str = "settings table drivelens.settings is missing or not writable; run deploy/setup.sql and restart the API (see docs/install.md)";
 
 /// Does the role hold `privs` on drivelens.settings? Checked on every call, like the alias table.
 pub(crate) async fn settings_ok(s: &AppState, privs: &str) -> Result<bool, ApiError> {

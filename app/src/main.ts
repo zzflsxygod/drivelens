@@ -1001,10 +1001,10 @@ async function showHome() {
       sec("cc").querySelectorAll<HTMLElement>("[data-cc]").forEach(el => el.onclick = () => openChargingCosts(id));
     }).catch(() => { /* optional card */ });
   });
-  // 常去地点 card (api_level ≥ 24): top three places of the last 90 days
+  // 常去地点 card (api_level ≥ 24): top three places of the last 90 days; api_level 27 asks one more, as home is not ranked
   serverReady().then(() => {
     if (lacks("places") || !alive()) return;
-    api<PlacesResp>(`/api/cars/${id}/places?days=90&limit=3`).then(r => {
+    api<PlacesResp>(`/api/cars/${id}/places?days=90&limit=${lacks("placeHide") ? 3 : 4}`).then(r => {
       if (!alive()) return;
       sec("places").innerHTML = placesCardHTML(r);
       sec("places").querySelectorAll<HTMLElement>("[data-places]").forEach(el => el.onclick = () => openPlaces(id));
