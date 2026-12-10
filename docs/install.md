@@ -299,7 +299,7 @@ With git and Docker you can build in the `node:22` image without installing Node
 
 ```bash
 cd teslamate
-TAG=v1.8.0   # the latest release tag, including the leading v
+TAG=v1.8.1   # the latest release tag, including the leading v
 git clone --depth 1 --branch "$TAG" https://github.com/zzflsxygod/drivelens.git drivelens-src
 docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD/drivelens-src/app:/app" -w /app node:22 \
   sh -c "npm ci && npm run build:web"
@@ -374,7 +374,7 @@ After updating the server (drivelens-api), rebuild the web app from the same rel
 
 ```bash
 cd teslamate
-TAG=v1.8.0   # the new release tag, including the leading v
+TAG=v1.8.1   # the new release tag, including the leading v
 rm -rf drivelens-src
 git clone --depth 1 --branch "$TAG" https://github.com/zzflsxygod/drivelens.git drivelens-src
 docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD/drivelens-src/app:/app" -w /app node:22 \
