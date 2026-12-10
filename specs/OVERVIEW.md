@@ -202,7 +202,7 @@ The app modules depend on each other in both directions in several places: app-s
 | app-home, app-shell | api-records | `GET /api/cars` |
 | app-records | api-records | `/api/drives*`, `/api/charges*`, `/api/cars/{id}/months`, `/api/addresses/*` |
 | app-journeys | api-journeys, api-records | `/api/journeys*`, `GET /api/drives` |
-| app-insights | api-insights | `GET /api/cars/{id}/report`, `/trends`, `/footprint`, `/battery`, `/timeline`, `/places`, `GET /api/drives`, `GET /api/charges` |
+| app-insights | api-insights | `GET /api/cars/{id}/report`, `/trends`, `/footprint`, `/battery`, `/timeline`, `/places`, `/temperature`, `GET /api/drives`, `GET /api/charges` |
 | app-connection | api-mcp | `GET /health` `mcp` flag (the app only shows the MCP URL and makes read pairing codes; AI clients, not the app, call `/mcp` and `/oauth/*`) |
 | app-notifications | api-push | `/api/push/key`, `/subscription`, `/subscription/status`, `/unsubscribe`, `/test` |
 | app-demo | (all of the above, mocked in the browser) | every endpoint the app calls; `GET /api/cars/{id}/summary` and `/api/push/*` are not mocked (see app-demo CB-1) |
@@ -243,6 +243,7 @@ The server reports one integer `api_level` on `/health`. The app turns individua
 | 24 | unreleased (LEVEL_VERSION says 0.18.0) | frequent places (`/api/cars/{id}/places`: arrivals, stay time and charges per address) + `address_id` filter on `/api/drives` and `/api/charges` | `places` |
 | 25 | v0.19.0 | re-parks folded into visits, places merged by name / geofence (`address_ids`, `/api/settings`) | `reposition` |
 | 26 | unreleased (LEVEL_VERSION says 0.20.0) | MCP server for AI assistants (`/health` `mcp`, `/api/settings` `mcp` switch, `/mcp`, OAuth routes; issue #119) | `mcp` |
+| 28 | unreleased (LEVEL_VERSION says 0.20.0) | energy by outside temperature (`/api/cars/{id}/temperature`, MCP `energy_by_temperature`; issue #120) | `temperature` |
 
 `tmHealth` is declared but no app code reads it; the app detects the TeslaMate method from the `tm` field of `/battery` (see app-insights). (src: app/src/version.ts:10)
 

@@ -31,6 +31,7 @@ import { showYear as renderYear, nowYear, seasonalYear } from "./year";
 import { showTimeline, timelineDay } from "./timeline";
 import { showPlaces, showPlace, placesCardHTML, type PlacesResp, type PlacesNav } from "./places";
 import { mountRepositionSettings, reposBadge } from "./repos";
+import { temperatureCardHTML, showTemperature, type Temperature } from "./temperature";
 import { batteryCardHTML, showBattery, vampireCardHTML, showVampire, chargingCostCardHTML, showChargingCosts, type Battery, type Vampire, type ChargingCosts } from "./insights";
 import { showTpmsHistory } from "./tpms";
 import { showDrivesTab, restoreDismissed, type Ctx as JourneyCtx } from "./journey";
@@ -877,6 +878,7 @@ async function showHome() {
       <div id="sec-battery"></div>
       <div id="sec-vampire"></div>
       <div id="sec-cc"></div>
+      <div id="sec-temp"></div>
       <div id="sec-places"></div>
       <div id="sec-drive"><div class="section-title">${sk("25%")}</div>${skCard()}</div>
       <div id="sec-charge"><div class="section-title">${sk("25%")}</div>${skCard()}</div>
@@ -1001,6 +1003,15 @@ async function showHome() {
       sec("cc").querySelectorAll<HTMLElement>("[data-cc]").forEach(el => el.onclick = () => openChargingCosts(id));
     }).catch(() => { /* optional card */ });
   });
+  // 气温与能耗 card (api_level ≥ 28): Wh/km by outside temperature over the last 12 months
+  serverReady().then(() => {
+    if (lacks("temperature") || !alive()) return;
+    api<Temperature>(`/api/cars/${id}/temperature?months=12`).then(r => {
+      if (!alive() || r.total.drive_count === 0) return;
+      sec("temp").innerHTML = temperatureCardHTML(r);
+      sec("temp").querySelectorAll<HTMLElement>("[data-temp]").forEach(el => el.onclick = () => openTemperature(id));
+    }).catch(() => { /* optional card */ });
+  });
   // 常去地点 card (api_level ≥ 24): top three places of the last 90 days; api_level 27 asks one more, as home is not ranked
   serverReady().then(() => {
     if (lacks("places") || !alive()) return;
@@ -1042,6 +1053,7 @@ async function openPlace(id: number, addressId: number, back: () => void = () =>
   if (!restore) window.scrollTo(0, 0);
 }
 async function openTpmsHistory(id: number) { navPage("tpms-history", showHome); destroyMap(); ++homeGen; showTpmsHistory(view, id, showHome); window.scrollTo(0, 0); }
+async function openTemperature(id: number) { navPage("temperature", showHome); destroyMap(); ++homeGen; void showTemperature(view, id, showHome); window.scrollTo(0, 0); }
 async function openChargingCosts(id: number) { navPage("charging-costs", showHome); destroyMap(); ++homeGen; showChargingCosts(view, id, showHome); window.scrollTo(0, 0); }
 
 /** Monthly report (opened from the 首页 month card; back returns to 首页). */
@@ -1230,6 +1242,7 @@ function openView(v: string | null) {
   else if (v === "places") currentCarId().then(id => { if (id != null) openPlaces(id); });
   else if (v?.startsWith("place:") && Number(v.slice(6)) > 0) currentCarId().then(id => { if (id != null) openPlace(id, Number(v.slice(6))); });
   else if (v === "tpms-history" || v === "tpms") currentCarId().then(id => { if (id != null) openTpmsHistory(id); });
+  else if (v === "temperature") currentCarId().then(id => { if (id != null) openTemperature(id); });
   else if (v === "charging-costs" || v === "chargingCosts") currentCarId().then(id => { if (id != null) openChargingCosts(id); });
   else if (v?.startsWith("journey:")) { mark("drives"); serverReady().then(() => import("./journey").then(m => m.showJourney(journeyCtx, Number(v.slice(8))))); }
   else if (v === "journeys") { mark("drives"); serverReady().then(() => import("./journey").then(m => m.showJourneys(journeyCtx))); }

@@ -302,6 +302,10 @@ pub fn tool_list() -> Vec<Value> {
         tool("frequent_places", "Frequent places", "Places the car goes to most: arrivals, total and average stay (minutes), charging sessions and energy, first and last visit. Names only.",
             json!({"car_id": p_car(), "days": {"type": "integer", "minimum": 1, "maximum": 36500, "description": "Only the last N days (default: all history)."},
                 "sort": {"type": "string", "enum": ["visits", "stay", "charges"], "description": "Sort order (default visits)."}, "limit": p_limit()}), &[]),
+        tool("energy_by_temperature", "Energy by temperature", "How outside temperature changes energy use: drives grouped into 5 °C bands of average \
+            outside temperature with drive count, distance, energy (kWh), Wh/km, average cabin temperature and the % difference to the 15–25 °C \
+            reference band. Drives under 2 km are skipped; bands with little data are flagged low_data.",
+            json!({"car_id": p_car(), "months": {"type": "integer", "minimum": 0, "maximum": 120, "description": "Months to look back (default 12, 0 = all history)."}}), &[]),
         tool("list_journeys", "List journeys", "Journeys (trips the owner grouped from several drives), newest first, with totals. Optional search by journey or place name.",
             json!({"car_id": p_car(), "query": {"type": "string", "description": "Part of a journey name or a place on it."}, "limit": p_limit()}), &[]),
         tool("get_journey", "Journey details", "One journey: summary (distance, driving and stop time, energy, efficiency, charging, costs), its drives, stops and charging sessions.",
@@ -425,6 +429,10 @@ pub async fn call_tool(s: &AppState, name: &str, a: &Value) -> ToolResult {
         "vampire_drain" => {
             let car = car_or_default(s, a).await?;
             body(insights::vampire(st(), Path(car), Query(params(json!({"days": arg_i64(a, "days")?, "tz": tz_of(a)}))?)).await).await?
+        }
+        "energy_by_temperature" => {
+            let car = car_or_default(s, a).await?;
+            body(temperature::temperature(st(), Path(car), Query(params(json!({"months": arg_i64(a, "months")?}))?)).await).await?
         }
         "charging_costs" => {
             let car = car_or_default(s, a).await?;

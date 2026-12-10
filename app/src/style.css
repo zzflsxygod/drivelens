@@ -958,6 +958,12 @@ html.touch * { -webkit-tap-highlight-color: transparent; }
 .cc-table th:nth-child(2), .cc-table td:nth-child(2) { width: 10%; }
 .cc-table td.num, .cc-table th:not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .cc-table tr:last-child td { border-bottom: 0; }
+/* api_level 28: energy by temperature */
+.temp-head { font-size: 14px; font-weight: 600; line-height: 1.45; margin-bottom: 8px; }
+.temp-table th:first-child, .temp-table td.kind { width: 26%; }
+.temp-table th { white-space: nowrap; }
+.temp-table tr.low td { color: var(--faint); }
+.temp-table tr.ref td.kind { color: var(--green); font-weight: 600; }
 
 /* Battery trend (api_level ≥ 19): home sparkline + rate chip; detail trend pane */
 .bat-trend-row { display: flex; align-items: center; gap: 8px; margin-top: 8px; flex-wrap: nowrap; }
