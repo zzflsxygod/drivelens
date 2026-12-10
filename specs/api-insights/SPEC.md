@@ -252,7 +252,7 @@ The formulas below are a port of TeslaMate's `grafana/dashboards/battery-health.
 - **INS-253** `low_data` SHALL be true when a band (or the reference) has fewer than 3 drives or under 30 km. (src: api/src/temperature.rs `LOW_DRIVES`, `LOW_KM`)
 - **INS-254** `reference` SHALL aggregate the drives with 15 °C ≤ outside < 25 °C (`min` 15, `max` 25, `drive_count`, `distance_km`, `wh_km`, `low_data`). A band's `diff_pct` SHALL be `(band Wh/km ÷ reference Wh/km − 1) × 100`, rounded to 0.1, and null when the band or the reference is `low_data`. (src: api/src/temperature.rs `build_temperature`; test: temperature::temperature_tests::diff_against_reference_band)
 - **INS-255** `total` SHALL sum all counted drives (`drive_count`, `distance_km`, `energy_kwh`, `wh_km`). The response SHALL also carry `months` (null for all history), `from` (window start, `YYYY-MM-DDTHH:MM:SSZ`, null for all history) and `min_distance_km`. (src: api/src/temperature.rs `temperature`)
-- **INS-256** Repositionings (INS-230) are not removed separately; nearly all are under 2 km and fall out by INS-251. [TO CONFIRM] whether longer re-parks should be left out too. (src: api/src/temperature.rs)
+- **INS-256** Repositionings (INS-230) are not removed separately; nearly all are under 2 km and fall out by INS-251. **Confirmed (owner decision 2026-12-10):** longer re-parks are not left out either; the 2 km filter is enough. (src: api/src/temperature.rs)
 - **INS-257** The endpoint SHALL only read TeslaMate's `drives` and `cars`; no DriveLens table, no DDL. (src: api/src/temperature.rs)
 - **INS-258** The MCP tool `energy_by_temperature` SHALL answer the same body (api-mcp MCP-030). (src: api/src/mcp.rs `call_tool`)
 
