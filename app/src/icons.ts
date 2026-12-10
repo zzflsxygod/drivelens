@@ -31,6 +31,7 @@ const P: Record<string, string> = {
   lock: `<rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/>`,
   ban: `<circle cx="12" cy="12" r="8.5"/><path d="m6 6 12 12"/>`,
   wrench: `<path d="M14.5 4a4.5 4.5 0 0 0 4.9 6l-8.2 8.2a2.1 2.1 0 0 1-3-3L16.4 7a4.5 4.5 0 0 1-1.9-3z"/>`,
+  chevDown: `<path d="m6 9 6 6 6-6"/>`,
   arrowUp: `<path d="M12 19V5M6 11l6-6 6 6"/>`,
   arrowDown: `<path d="M12 5v14M6 13l6 6 6-6"/>`,
   up: `<circle cx="12" cy="12" r="8.5"/><path d="M12 16.5v-9M8.3 11 12 7.3l3.7 3.7"/>`,

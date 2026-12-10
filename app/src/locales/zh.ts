@@ -76,6 +76,7 @@ const zh = {
   "set.speedMax": "速度着色上限",
   "set.speedMaxUnit": "km/h",
   "set.speedMaxHint": "行驶与旅程地图按速度着色时的上限（30–250 km/h，默认 120）。调低后，普通道路上的速度差更明显。",
+  "set.foldHint": "点按展开或收起",
   "set.homeLayout": "首页布局",
   "set.homeLayoutHint": "调整首页卡片的顺序，只保存在这台设备上。",
   "set.homeLayoutHero": "车辆卡",

@@ -77,6 +77,7 @@ const en: Record<keyof typeof zh, string> = {
   "set.speedMax": "Speed color upper limit",
   "set.speedMaxUnit": "km/h",
   "set.speedMaxHint": "Used when coloring routes by speed on drive and journey maps (30–250 km/h, default 120). Lower values make everyday speeds stand out more.",
+  "set.foldHint": "Tap to show or hide",
   "set.homeLayout": "Home layout",
   "set.homeLayoutHint": "Order of the cards on Home. Saved on this device only.",
   "set.homeLayoutHero": "Vehicle card",
