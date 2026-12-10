@@ -4,8 +4,8 @@ import { t } from "./i18n";
 import { skey } from "./demo";
 import { ic } from "./icons";
 
-/** Sections start folded until opened once (owner decision 2026-12-10); the server section is not foldable. */
-const DEFAULT_OPEN = false;
+/** Sections start open until folded (owner decision 2026-12-10); the server section is not foldable. */
+const DEFAULT_OPEN = true;
 const KEY = () => skey("drivelens-settings-fold");
 type FoldState = Record<string, boolean>;   // section key → open
 
