@@ -5,6 +5,11 @@
 //! api_level 25: one place = one place key (`repos::place_key`: same alias, else same geofence, else the address), so
 //! addresses renamed to the same name are one row (`address_ids` lists them), and repositionings are not arrivals:
 //! the stay of the arrival before them runs on until the next drive that is not a repositioning.
+//! api_level 27: hidden places and home (issue #127). The user can hide any place from the list (its address ids are
+//! kept in `drivelens.settings` key `places`, shared by every device; a place is hidden when any of its addresses is),
+//! and each place says whether it is home: a place with an address the user set to the `home` charge category, or,
+//! when no address has that category, the place of the inferred home address of the charge split (api-insights
+//! INS-043, last 12 months) unless one of its addresses has another category.
 use super::*;
 
 #[derive(Deserialize)]
@@ -15,8 +20,10 @@ pub struct PlacesParams {
     sort: Option<String>,
     /// Default 50, clamped to 1..=200.
     limit: Option<i64>,
-    /// The place that contains this address (the place page).
+    /// The place that contains this address (the place page). Hidden places are included then.
     address_id: Option<i64>,
+    /// api_level 27: also list hidden places (each row says `hidden`); default false.
+    include_hidden: Option<bool>,
 }
 
 #[derive(Serialize, FromRow)]
@@ -45,8 +52,14 @@ pub struct PlaceRow {
     energy_kwh: f64,
     first_visit: Option<String>,
     last_visit: Option<String>,
+    /// api_level 27: the user hid this place from the list
+    hidden: bool,
+    /// api_level 27: this place is home (see the module header)
+    home: bool,
     #[serde(skip)]
     total: i64,
+    #[serde(skip)]
+    hidden_total: i64,
 }
 
 /// Sort keys: (name, ORDER BY). Each ends with the latest visit and the id, so the order is stable.
@@ -69,13 +82,16 @@ pub async fn places(State(s): State<AppState>, Path(id): Path<i64>, Query(p): Qu
     if !exists { return Ok(bad(StatusCode::NOT_FOUND, "car not found")); }
     // an address id outside int4 matches nothing (as delete_alias)
     let addr = match p.address_id.map(i32::try_from) {
-        Some(Err(_)) => return Ok(Json(serde_json::json!({"days": p.days, "sort": p.sort.as_deref().unwrap_or("visits"), "total": 0, "places": []})).into_response()),
+        Some(Err(_)) => return Ok(Json(serde_json::json!({"days": p.days, "sort": p.sort.as_deref().unwrap_or("visits"), "total": 0, "hidden": 0, "places": []})).into_response()),
         Some(Ok(a)) => Some(a),
         None => None,
     };
     let limit = p.limit.unwrap_or(50).clamp(1, 200);
     let al = alias_table(&s).await?;
+    let cat = category_table(&s).await?;
     let rp = crate::repos::rp(&s, al).await?;
+    let hidden = hidden_ids(&s).await?;
+    let with_hidden = addr.is_some() || p.include_hidden.unwrap_or(false);
     let (dkey, ckey) = (crate::repos::place_key("dal", "d.end_geofence_id", "d.end_address_id"),
                         crate::repos::place_key("cal", "cp.geofence_id", "cp.address_id"));
     // `dr` runs over every drive of the car (also an open one) except repositionings, so LEAD finds the next real
@@ -118,30 +134,100 @@ pub async fn places(State(s): State<AppState>, Path(id): Path<i64>, Query(p): Qu
                     LEAST(v.first_t, c.first_t) AS first_t, GREATEST(v.last_t, c.last_t) AS last_t,
                     COALESCE(v.gid, c.gid) AS gid, COALESCE(v.pid, c.pid) AS pid
              FROM v FULL JOIN c ON c.pk = v.pk
-             WHERE $3::int4 IS NULL OR $3::int8 = ANY(COALESCE(v.aids, '{{}}') || COALESCE(c.aids, '{{}}')))
+             WHERE $3::int4 IS NULL OR $3::int8 = ANY(COALESCE(v.aids, '{{}}') || COALESCE(c.aids, '{{}}'))),
+           home_addr AS (
+             SELECT address_id::int8 AS aid FROM charging_processes
+             WHERE car_id = $1 AND address_id IS NOT NULL AND start_date >= (now() AT TIME ZONE 'UTC') - interval '12 months'
+               AND duration_min > 0 AND charge_energy_added * 60 / duration_min < 22
+             GROUP BY address_id ORDER BY count(*) DESC, address_id LIMIT 1),
+           ph AS (
+             SELECT p.*, p.aids && $5::int8[] AS hid,
+                    CASE WHEN EXISTS (SELECT 1 FROM {cat} WHERE category = 'home')
+                         THEN EXISTS (SELECT 1 FROM {cat} pc WHERE pc.category = 'home' AND pc.address_id::int8 = ANY(p.aids))
+                         ELSE (SELECT aid FROM home_addr) = ANY(p.aids)
+                              AND NOT EXISTS (SELECT 1 FROM {cat} pc WHERE pc.address_id::int8 = ANY(p.aids)) END AS home
+             FROM p),
+           pv AS (
+             SELECT ph.*, count(*) FILTER (WHERE $6 OR NOT hid) OVER ()::int8 AS total, count(*) FILTER (WHERE hid) OVER ()::int8 AS hidden_total
+             FROM ph)
          SELECT p.aid::int8 AS address_id, p.aids AS address_ids,
                 COALESCE(al.name, g.name, NULLIF(CONCAT_WS(', ', COALESCE(a.name, NULLIF(CONCAT_WS(' ', a.road, a.house_number), '')), a.city), '')) AS name,
                 al.name AS alias, g.name AS geofence, a.city,
                 pos.latitude::float8 AS lat, pos.longitude::float8 AS lng,
                 p.arrivals, p.stay_min, p.avg_stay_min, p.charges, p.energy_kwh,
                 to_char(p.first_t, '{TS}') AS first_visit, to_char(p.last_t, '{TS}') AS last_visit,
-                count(*) OVER ()::int8 AS total
-         FROM p
+                p.hid AS hidden, COALESCE(p.home, false) AS home, p.total, p.hidden_total
+         FROM pv p
          LEFT JOIN addresses a ON a.id = p.aid
          LEFT JOIN {al} al ON al.address_id = p.aid
          LEFT JOIN geofences g ON g.id = p.gid
          LEFT JOIN positions pos ON pos.id = p.pid
+         WHERE $6 OR NOT p.hid
          ORDER BY {order}, p.last_t DESC NULLS LAST, p.aid
          LIMIT $4"#
     );
-    let rows = sqlx::query_as::<_, PlaceRow>(&sql).bind(car).bind(p.days).bind(addr).bind(limit).fetch_all(&s.db).await?;
-    let total = rows.first().map_or(0, |r| r.total);
-    Ok(Json(serde_json::json!({"days": p.days, "sort": p.sort.as_deref().unwrap_or("visits"), "total": total, "places": rows})).into_response())
+    let rows = sqlx::query_as::<_, PlaceRow>(&sql).bind(car).bind(p.days).bind(addr).bind(limit).bind(&hidden).bind(with_hidden)
+        .fetch_all(&s.db).await?;
+    // an empty page has no window counts: when every place is hidden, ask once more for one row including them
+    let (total, hidden_n) = match rows.first() {
+        Some(r) => (r.total, r.hidden_total),
+        None if with_hidden || hidden.is_empty() => (0, 0),
+        None => {
+            let r = sqlx::query_as::<_, PlaceRow>(&sql).bind(car).bind(p.days).bind(addr).bind(1i64).bind(&hidden).bind(true)
+                .fetch_optional(&s.db).await?;
+            (0, r.map_or(0, |r| r.hidden_total))
+        }
+    };
+    Ok(Json(serde_json::json!({"days": p.days, "sort": p.sort.as_deref().unwrap_or("visits"), "total": total, "hidden": hidden_n, "places": rows}))
+        .into_response())
+}
+
+/// The hidden address ids (`drivelens.settings` key `places`, `{"hidden": [ids]}`); none when the table is missing.
+pub(crate) async fn hidden_ids(s: &AppState) -> Result<Vec<i64>, ApiError> {
+    if !crate::repos::settings_ok(s, "SELECT").await? { return Ok(vec![]); }
+    let v: Option<serde_json::Value> = sqlx::query_scalar("SELECT value FROM drivelens.settings WHERE key = 'places'").fetch_optional(&s.db).await?;
+    Ok(parse_hidden(v.as_ref()))
+}
+
+fn parse_hidden(v: Option<&serde_json::Value>) -> Vec<i64> {
+    let mut ids: Vec<i64> = v.and_then(|v| v.get("hidden")).and_then(|h| h.as_array())
+        .map(|a| a.iter().filter_map(|x| x.as_i64()).filter(|x| (1..=i32::MAX as i64).contains(x)).collect()).unwrap_or_default();
+    ids.sort_unstable(); ids.dedup();
+    ids
+}
+
+#[derive(Deserialize)]
+pub struct HiddenBody { address_ids: Vec<i64>, hidden: bool }
+
+/// PUT /api/places/hidden `{address_ids: [..], hidden: bool}` (api_level 27): hide a place (all its addresses) from
+/// frequent places, or show it again. Answers `{hidden: [ids]}`. Full-access devices only (the middleware answers
+/// 403 to read-only ones); 503 with a setup hint without a writable settings table.
+pub async fn put_hidden(State(s): State<AppState>, Json(b): Json<HiddenBody>) -> Result<Response, ApiError> {
+    if b.address_ids.is_empty() || b.address_ids.len() > 200 { return Ok(bad(StatusCode::BAD_REQUEST, "address_ids must list 1-200 ids")); }
+    if b.address_ids.iter().any(|x| !(1..=i32::MAX as i64).contains(x)) { return Ok(bad(StatusCode::BAD_REQUEST, "address_ids must be address ids")); }
+    if !crate::repos::settings_ok(&s, "SELECT,INSERT,UPDATE").await? { return Ok(bad(StatusCode::SERVICE_UNAVAILABLE, crate::repos::SETTINGS_MISSING)); }
+    let mut tx = s.db.begin().await?;
+    // lock the row (or the key, when it does not exist yet) so two devices do not lose each other's change
+    sqlx::query("INSERT INTO drivelens.settings (key, value) VALUES ('places', '{}'::jsonb) ON CONFLICT (key) DO NOTHING").execute(&mut *tx).await?;
+    let v: Option<serde_json::Value> = sqlx::query_scalar("SELECT value FROM drivelens.settings WHERE key = 'places' FOR UPDATE")
+        .fetch_optional(&mut *tx).await?;
+    let ids = apply_hidden(parse_hidden(v.as_ref()), &b.address_ids, b.hidden);
+    let mut value = v.filter(|v| v.is_object()).unwrap_or_else(|| serde_json::json!({}));
+    value["hidden"] = serde_json::json!(ids);
+    sqlx::query("UPDATE drivelens.settings SET value = $1, updated_at = now() WHERE key = 'places'").bind(&value).execute(&mut *tx).await?;
+    tx.commit().await?;
+    Ok(Json(serde_json::json!({"hidden": ids})).into_response())
+}
+
+fn apply_hidden(mut ids: Vec<i64>, change: &[i64], hide: bool) -> Vec<i64> {
+    if hide { ids.extend_from_slice(change); } else { ids.retain(|x| !change.contains(x)); }
+    ids.sort_unstable(); ids.dedup();
+    ids
 }
 
 #[cfg(test)]
 mod places_tests {
-    use super::order_by;
+    use super::{apply_hidden, order_by, parse_hidden};
 
     #[test]
     fn sort_keys() {
@@ -149,5 +235,14 @@ mod places_tests {
         assert_eq!(order_by(Some("stay")), Some("stay_min DESC, arrivals DESC"));
         assert_eq!(order_by(Some("charges")), Some("charges DESC, energy_kwh DESC"));
         assert_eq!(order_by(Some("name; DROP TABLE x")), None);
+    }
+
+    #[test]
+    fn hidden_ids() {
+        assert_eq!(parse_hidden(None), Vec::<i64>::new());
+        assert_eq!(parse_hidden(Some(&serde_json::json!({"hidden": [3, 1, 3, "x", -1, 0, 4294967296i64]}))), vec![1, 3]);
+        assert_eq!(parse_hidden(Some(&serde_json::json!("junk"))), Vec::<i64>::new());
+        assert_eq!(apply_hidden(vec![1, 3], &[2, 3], true), vec![1, 2, 3]);
+        assert_eq!(apply_hidden(vec![1, 2, 3], &[2, 3, 9], false), vec![1]);
     }
 }

@@ -413,8 +413,8 @@ pub(crate) fn charge_select(costs: bool, al: &str) -> String {
 
 /// Bump when endpoints are added or changed (the app gates features on it).
 /// 3 = split home endpoints (v0.3.1) · 4 = charge power_kw (v0.3.2) · 5 = manual costs (v0.4.0)
-/// 6 = monthly report (v0.5.0) · 7 = JSON /health with version (v0.5.1) · 8 = journeys (v0.6.0) · 9 = dismiss suggestions (v0.6.1) · 10 = keyset paging + /cars/:id/months (v0.6.2) · 11 = journey cover, weather, speed bands (v0.7.0) · 12 = battery degradation, report footprint + 12-month trends (v0.9.0) · 13 = web push (v0.12.0) · 14 = TeslaMate-identical battery health, /battery `tm` (v0.13.0) · 15 = device auth: /api/auth/*, device tokens, pairing codes, read-only devices (v0.14.0) · 16 = place search (drives/journeys q) + car status TPMS (v0.15.0) · 17 = vampire drain parked SoC/range stats + optional push alert (unreleased) · 18 = charging cost stats: cross-month ¥/kWh, ¥/100 km, home/SuC/other (unreleased) · 19 = battery health trend rates/projections/spark on /battery `tm.trend` (unreleased) · 20 = year in review annual totals/highlights/YoY (unreleased) · 21 = TPMS history chart over positions (unreleased) · 22 = per-place charge category override: /api/addresses/categories, /api/addresses/:id/category, charge detail `category` / `charge_kind` (v0.17.0) · 23 = day timeline: /cars/:id/timeline (drive / charge / awake / asleep / offline segments of one local day) (unreleased) · 24 = frequent places: /cars/:id/places (arrivals, stay time, charges per address) + `address_id` filter on /drives and /charges (v0.18.0) · 25 = repositioning: /api/settings (shared thresholds), drive `reposition_of` / `repositions`, places merged by alias / geofence with `address_ids`, `address_ids` filter on /drives and /charges, counts without repositionings (v0.19.0) · 26 = MCP server: /mcp (read-only tools; switched on in the web app via /api/settings `mcp`), OAuth for MCP clients (/.well-known/oauth-*, /oauth/*), `mcp` on /health (unreleased)
-pub(crate) const API_LEVEL: u32 = 26;
+/// 6 = monthly report (v0.5.0) · 7 = JSON /health with version (v0.5.1) · 8 = journeys (v0.6.0) · 9 = dismiss suggestions (v0.6.1) · 10 = keyset paging + /cars/:id/months (v0.6.2) · 11 = journey cover, weather, speed bands (v0.7.0) · 12 = battery degradation, report footprint + 12-month trends (v0.9.0) · 13 = web push (v0.12.0) · 14 = TeslaMate-identical battery health, /battery `tm` (v0.13.0) · 15 = device auth: /api/auth/*, device tokens, pairing codes, read-only devices (v0.14.0) · 16 = place search (drives/journeys q) + car status TPMS (v0.15.0) · 17 = vampire drain parked SoC/range stats + optional push alert (unreleased) · 18 = charging cost stats: cross-month ¥/kWh, ¥/100 km, home/SuC/other (unreleased) · 19 = battery health trend rates/projections/spark on /battery `tm.trend` (unreleased) · 20 = year in review annual totals/highlights/YoY (unreleased) · 21 = TPMS history chart over positions (unreleased) · 22 = per-place charge category override: /api/addresses/categories, /api/addresses/:id/category, charge detail `category` / `charge_kind` (v0.17.0) · 23 = day timeline: /cars/:id/timeline (drive / charge / awake / asleep / offline segments of one local day) (unreleased) · 24 = frequent places: /cars/:id/places (arrivals, stay time, charges per address) + `address_id` filter on /drives and /charges (v0.18.0) · 25 = repositioning: /api/settings (shared thresholds), drive `reposition_of` / `repositions`, places merged by alias / geofence with `address_ids`, `address_ids` filter on /drives and /charges, counts without repositionings (v0.19.0) · 26 = MCP server: /mcp (read-only tools; switched on in the web app via /api/settings `mcp`), OAuth for MCP clients (/.well-known/oauth-*, /oauth/*), `mcp` on /health (unreleased) · 27 = hidden places and home in frequent places: place `hidden` / `home`, `include_hidden`, response `hidden`, PUT /api/places/hidden (unreleased)
+pub(crate) const API_LEVEL: u32 = 27;
 
 /// Unauthenticated and DB-free (cheap; also used as the container health/version probe).
 /// {items, next_cursor} when ?paged=true, else the plain array (old clients).
@@ -1358,7 +1358,7 @@ mod auth_tests {
         use tower::ServiceExt;
         let routes = [("GET", "/api/health"), ("GET", "/api/cars"), ("GET", "/api/cars/1/summary"), ("GET", "/api/cars/1/status"),
             ("GET", "/api/cars/1/last-activity"), ("GET", "/api/cars/1/stats"), ("GET", "/api/cars/1/report"), ("GET", "/api/cars/1/trends"),
-            ("GET", "/api/cars/1/footprint"), ("GET", "/api/cars/1/battery"), ("GET", "/api/cars/1/vampire"), ("GET", "/api/cars/1/charging-costs"), ("GET", "/api/cars/1/year-review"), ("GET", "/api/cars/1/tpms-history"), ("GET", "/api/cars/1/timeline"), ("GET", "/api/cars/1/places"), ("GET", "/api/charges"), ("GET", "/api/charges/1"),
+            ("GET", "/api/cars/1/footprint"), ("GET", "/api/cars/1/battery"), ("GET", "/api/cars/1/vampire"), ("GET", "/api/cars/1/charging-costs"), ("GET", "/api/cars/1/year-review"), ("GET", "/api/cars/1/tpms-history"), ("GET", "/api/cars/1/timeline"), ("GET", "/api/cars/1/places"), ("PUT", "/api/places/hidden"), ("GET", "/api/charges"), ("GET", "/api/charges/1"),
             ("PUT", "/api/charges/1/cost"), ("DELETE", "/api/charges/1/cost"), ("GET", "/api/drives"), ("GET", "/api/cars/1/months"),
             ("GET", "/api/journeys"), ("POST", "/api/journeys"), ("GET", "/api/journeys/suggestions"), ("POST", "/api/journeys/suggestions/dismiss"),
             ("DELETE", "/api/journeys/suggestions/dismissed"), ("GET", "/api/journeys/1"), ("PATCH", "/api/journeys/1"), ("DELETE", "/api/journeys/1"),
@@ -1767,6 +1767,33 @@ mod auth_tests {
         let (_, v) = send(&app, "GET", &format!("/api/cars/{car}/places?address_id={b}"), Some(key), None).await;
         assert_eq!((v["places"][0]["name"].as_str(), v["places"][0]["alias"].as_str()), (Some("Test Office"), Some("Test Office")), "{v}");
         assert_eq!(send(&app, "DELETE", &format!("/api/addresses/{b}/alias"), Some(key), None).await.0, StatusCode::NO_CONTENT);
+        // api_level 27 (INS-240 – INS-246): home from the `home` category, hiding a place
+        assert_eq!(send(&app, "PUT", &format!("/api/addresses/{b}/category"), Some(key), Some(serde_json::json!({"category": "home"}))).await.0, StatusCode::OK);
+        let (_, v) = send(&app, "GET", &format!("/api/cars/{car}/places"), Some(key), None).await;
+        let flags = |v: &serde_json::Value| v["places"].as_array().unwrap().iter()
+            .map(|p| (p["address_id"].as_i64().unwrap() as i32, p["home"].as_bool().unwrap(), p["hidden"].as_bool().unwrap())).collect::<Vec<_>>();
+        assert_eq!((flags(&v), v["hidden"].as_i64()), (vec![(a, false, false), (b, true, false)], Some(0)), "{v}");
+        let (st, h) = send(&app, "PUT", "/api/places/hidden", Some(key), Some(serde_json::json!({"address_ids": [b], "hidden": true}))).await;
+        assert_eq!(st, StatusCode::OK, "{h}");
+        assert!(h["hidden"].as_array().unwrap().contains(&serde_json::json!(b)), "{h}");
+        let (_, v) = send(&app, "GET", &format!("/api/cars/{car}/places"), Some(key), None).await;
+        assert_eq!((flags(&v), v["total"].as_i64(), v["hidden"].as_i64()), (vec![(a, false, false)], Some(1), Some(1)), "{v}");
+        let (_, v) = send(&app, "GET", &format!("/api/cars/{car}/places?include_hidden=true"), Some(key), None).await;
+        assert_eq!((flags(&v), v["total"].as_i64(), v["hidden"].as_i64()), (vec![(a, false, false), (b, true, true)], Some(2), Some(1)), "{v}");
+        let (_, v) = send(&app, "GET", &format!("/api/cars/{car}/places?address_id={b}"), Some(key), None).await;
+        assert_eq!(flags(&v), vec![(b, true, true)], "the place page still finds a hidden place: {v}");
+        // every place hidden: an empty page still counts them
+        assert_eq!(send(&app, "PUT", "/api/places/hidden", Some(key), Some(serde_json::json!({"address_ids": [a], "hidden": true}))).await.0, StatusCode::OK);
+        let (_, v) = send(&app, "GET", &format!("/api/cars/{car}/places"), Some(key), None).await;
+        assert_eq!((v["places"].as_array().map(Vec::len), v["total"].as_i64(), v["hidden"].as_i64()), (Some(0), Some(0), Some(2)), "{v}");
+        let (_, h) = send(&app, "PUT", "/api/places/hidden", Some(key), Some(serde_json::json!({"address_ids": [a, b], "hidden": false}))).await;
+        assert!(!h["hidden"].as_array().unwrap().iter().any(|x| x == &serde_json::json!(a) || x == &serde_json::json!(b)), "{h}");
+        assert_eq!(send(&app, "PUT", "/api/places/hidden", Some(key), Some(serde_json::json!({"address_ids": [], "hidden": true}))).await.0, StatusCode::BAD_REQUEST);
+        assert_eq!(send(&app, "PUT", "/api/places/hidden", Some(key), Some(serde_json::json!({"address_ids": [0], "hidden": true}))).await.0, StatusCode::BAD_REQUEST);
+        assert_eq!(send(&app, "PUT", &format!("/api/addresses/{b}/category"), Some(key), Some(serde_json::json!({"category": "other"}))).await.0, StatusCode::OK);
+        let (_, v) = send(&app, "GET", &format!("/api/cars/{car}/places"), Some(key), None).await;
+        assert_eq!(flags(&v), vec![(a, false, false), (b, false, false)], "{v}");
+        assert_eq!(send(&app, "DELETE", &format!("/api/addresses/{b}/category"), Some(key), None).await.0, StatusCode::NO_CONTENT);
         // drives touching B (start or end), charges at A / B
         let (_, d) = send(&app, "GET", &format!("/api/drives?car_id={car}&address_id={b}"), Some(key), None).await;
         assert_eq!(d.as_array().map(Vec::len), Some(4), "{d}");
@@ -1889,6 +1916,7 @@ fn router(state: AppState) -> Router {
         .route("/cars/{id}/tpms-history", get(summary::tpms_history))
         .route("/cars/{id}/timeline", get(timeline::timeline))
         .route("/cars/{id}/places", get(places::places))
+        .route("/places/hidden", put(places::put_hidden))
         .route("/settings", get(repos::get).put(repos::put))
         .route("/charges", get(charges_route))
         .route("/charges/{id}", get(get_charge))
