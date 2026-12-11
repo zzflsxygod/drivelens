@@ -280,7 +280,7 @@ Bugs and feature requests: [Issues](https://github.com/zzflsxygod/drivelens/issu
 
 > ⚠️ **Unofficial, unsupported and untested. Use at your own risk.** The supported way is the web app at [https://drivelens-app.oharuru.com](https://drivelens-app.oharuru.com) with an https server address (step 5). Problems with this setup cannot be supported.
 
-If you only use DriveLens on your home LAN and want neither Cloudflare Tunnel nor Tailscale, you can build the web app yourself and serve it over http from **the same address (same origin)** as drivelens-api: Caddy serves the web app files and forwards `/api/` and `/health` to drivelens-api. Because it is the same origin, `DRIVELENS_CORS_ORIGINS` is not needed.
+If you only use DriveLens on your home LAN and want neither Cloudflare Tunnel nor Tailscale, you can build the web app yourself and serve it over http from **the same address (same origin)** as drivelens-api: Caddy serves the web app files and forwards `/api/`, `/health` and the AI assistant (MCP) paths `/mcp`, `/oauth/*` and `/.well-known/oauth-*` to drivelens-api. Because it is the same origin, `DRIVELENS_CORS_ORIGINS` is not needed.
 
 **What does not work over http, and caveats**
 
@@ -292,6 +292,7 @@ If you only use DriveLens on your home LAN and want neither Cloudflare Tunnel no
 - **Map:** map tiles (OpenFreeMap / OpenStreetMap) are loaded from the internet.
 - **Never expose the ports to the internet** (no port forwarding on your router). For access from the internet with a login gate in front, see [Appendix: Behind a login gate](#auth-proxy).
 - The web app does not update itself (see Updating below).
+- **AI assistants (MCP):** Claude Code and other clients that take a token header work with the MCP URL from Settings → Connect AI assistant (`http://<server LAN IP>:8081/mcp`), as long as the Caddyfile below forwards the MCP paths. Custom connectors in Claude (web, desktop, mobile) connect from the internet and need a public https address, so they do not work with a LAN-only setup.
 
 ### Build the web app
 
@@ -315,7 +316,7 @@ Create `teslamate/Caddyfile.drivelens`:
 ```caddyfile
 :80 {
 	encode zstd gzip
-	@api path /api/* /health
+	@api path /api/* /health /mcp /oauth/* /.well-known/oauth-*
 	handle @api {
 		reverse_proxy drivelens-api:8080
 	}
@@ -397,8 +398,9 @@ Build the web app and set up the `drivelens-web` Caddy container as in the [LAN 
 
 - **A fixed hostname** (your own domain, e.g. `https://drivelens.example.com`, through a named Cloudflare Tunnel or your own reverse proxy). A **Quick Tunnel** (`*.trycloudflare.com`) is **not suitable**: it gets a new random hostname on every start, and the gate's OAuth callback URL, its session cookie and the app's saved connection (stored per address) are all tied to the hostname.
 - **The Server URL entered in the app must be exactly the address of the page** (scheme and host, e.g. `https://drivelens.example.com`, no path). Any other address, including the official web app or another hostname, is a different origin: the browser does not send the gate's cookie there and the gate blocks the requests. The app then says the server "seems to be behind a login gate".
-- **The tunnel or proxy points at the web server** (`drivelens-web`, which serves the app and forwards `/api/*` and `/health`), **not directly at the API port** (`drivelens-api:8080`). With the tunnel on the API port, the page itself is not served from that address and the setup is not same-origin.
+- **The tunnel or proxy points at the web server** (`drivelens-web`, which serves the app and forwards `/api/*`, `/health` and the MCP paths), **not directly at the API port** (`drivelens-api:8080`). With the tunnel on the API port, the page itself is not served from that address and the setup is not same-origin.
 - **The gate answers `/api/*` with 401, not a redirect** when the session is missing, and passes the `Authorization` header through unchanged (details below).
+- **If you use AI assistants (MCP), the gate lets `/mcp`, `/oauth/*` and `/.well-known/oauth-*` through without a login.** MCP clients are not browsers and cannot pass an interactive login; DriveLens' own read-only token or OAuth still protects these paths. Note that `/oauth/*` (DriveLens) is not `/oauth2/*` (oauth2-proxy). Anthropic's address range is `160.79.104.0/21`.
 
 **Recommended pattern: ForwardAuth (session check only)**
 
@@ -428,6 +430,11 @@ http:
       rule: "Host(`drivelens.example.com`) && PathPrefix(`/oauth2/`)"
       priority: 100
       service: oauth2-proxy
+    # AI assistants (MCP): DriveLens checks its own token / OAuth here.
+    drivelens-mcp:
+      rule: "Host(`drivelens.example.com`) && (Path(`/mcp`) || PathPrefix(`/oauth/`) || PathPrefix(`/.well-known/oauth-`))"
+      priority: 90
+      service: drivelens
     drivelens:
       rule: "Host(`drivelens.example.com`)"
       priority: 1
@@ -454,6 +461,12 @@ drivelens.example.com {
 	# (otherwise the callback loops).
 	handle /oauth2/* {
 		reverse_proxy oauth2-proxy:4180
+	}
+
+	# AI assistants (MCP): no gate; DriveLens checks its own token / OAuth.
+	@mcp path /mcp /oauth/* /.well-known/oauth-*
+	handle @mcp {
+		reverse_proxy drivelens-api:8080
 	}
 
 	# Optional: leave /health unauthenticated for uptime checks.
