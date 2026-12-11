@@ -280,7 +280,7 @@ API が読む任意の変数（`DRIVELENS_CORS_ORIGINS`、`DRIVELENS_OWNER_KEY_M
 
 > ⚠️ **非公式・サポート対象外・未検証の手順です。自己責任でお使いください。** 公式の使い方は、ウェブ版 [https://drivelens-app.oharuru.com](https://drivelens-app.oharuru.com) と手順 5 の https のアドレスです。この構成での不具合はサポートできません。
 
-自宅の LAN からだけ使い、Cloudflare Tunnel も Tailscale も使わない場合は、ウェブ版を自分でビルドし、drivelens-api と**同じアドレス（同一オリジン）**から http で配信する方法があります。Caddy がウェブ版のファイルを配信し、`/api/` と `/health` を drivelens-api に転送します。同一オリジンなので `DRIVELENS_CORS_ORIGINS` の設定は不要です。
+自宅の LAN からだけ使い、Cloudflare Tunnel も Tailscale も使わない場合は、ウェブ版を自分でビルドし、drivelens-api と**同じアドレス（同一オリジン）**から http で配信する方法があります。Caddy がウェブ版のファイルを配信し、`/api/`、`/health` と AI アシスタント（MCP）用の `/mcp`、`/oauth/*`、`/.well-known/oauth-*` を drivelens-api に転送します。同一オリジンなので `DRIVELENS_CORS_ORIGINS` の設定は不要です。
 
 **http では使えないもの・注意点**
 
@@ -292,6 +292,7 @@ API が読む任意の変数（`DRIVELENS_CORS_ORIGINS`、`DRIVELENS_OWNER_KEY_M
 - **地図**：地図タイル（OpenFreeMap / OpenStreetMap）はインターネットから読み込みます。
 - **ポートをインターネットに公開しないでください**（ルーターでポート開放しない）。ログインゲートを前段に置いてインターネットから使う場合は、[付録：ログインゲートの後ろで使う](#auth-proxy)を参照してください。
 - ウェブ版は自動では更新されません（下の「更新」を参照）。
+- **AI アシスタント（MCP）：** Claude Code などトークンをヘッダーで渡すクライアントは、「設定 → AI アシスタントと接続」に表示される MCP URL（`http://<サーバーの LAN IP>:8081/mcp`）で使えます（下の Caddyfile が MCP のパスを転送していること）。Claude（ウェブ・デスクトップ・モバイル）のカスタムコネクタはインターネット側から接続するため公開 https アドレスが必要で、LAN だけの構成では使えません。
 
 ### ウェブ版をビルド
 
@@ -315,7 +316,7 @@ Node.js を直接使う場合は 22（22.12 以上、または 20.19 以上）�
 ```caddyfile
 :80 {
 	encode zstd gzip
-	@api path /api/* /health
+	@api path /api/* /health /mcp /oauth/* /.well-known/oauth-*
 	handle @api {
 		reverse_proxy drivelens-api:8080
 	}
@@ -397,8 +398,9 @@ rm -rf drivelens-web/* && cp -a drivelens-src/app/dist-web/. drivelens-web/
 
 - **固定のホスト名**（自分のドメイン。例：`https://drivelens.example.com`。名前付きの Cloudflare Tunnel や自前のリバースプロキシ経由）。**Quick Tunnel**（`*.trycloudflare.com`）は**向きません**。起動のたびにランダムなホスト名に変わりますが、ゲートの OAuth コールバック URL、ゲートのセッション Cookie、アプリに保存される接続（アドレスごとに保存）はどれもホスト名に結び付いています。
 - **アプリに入力するサーバー URL は、ページのアドレスと完全に同じにしてください**（スキームとホスト。例：`https://drivelens.example.com`、パスなし）。それ以外のアドレス（公式ウェブ版や別のホスト名を含む）は別オリジンなので、ブラウザはゲートの Cookie を送らず、ゲートがリクエストを止めます。その場合アプリは「ログインゲートの後ろにあるようです」と表示します。
-- **トンネルやプロキシの転送先はウェブサーバー**（`drivelens-web`。アプリを配信し、`/api/*` と `/health` を転送する）にし、**API のポート（`drivelens-api:8080`）に直接向けないでください**。API のポートに向けると、ページ自体がそのアドレスから配信されず、同一オリジンになりません。
+- **トンネルやプロキシの転送先はウェブサーバー**（`drivelens-web`。アプリを配信し、`/api/*`、`/health` と MCP のパスを転送する）にし、**API のポート（`drivelens-api:8080`）に直接向けないでください**。API のポートに向けると、ページ自体がそのアドレスから配信されず、同一オリジンになりません。
 - **セッションが無いとき、ゲートは `/api/*` にリダイレクトではなく 401 を返し**、`Authorization` ヘッダーをそのまま通すこと（詳細は下記）。
+- **AI アシスタント（MCP）を使うなら、`/mcp`、`/oauth/*`、`/.well-known/oauth-*` はログインなしでゲートを通すこと。** MCP クライアントはブラウザではないので対話的なログインを通れません。これらのパスは DriveLens 自身の読み取り専用トークンまたは OAuth で守られます。`/oauth/*`（DriveLens）と `/oauth2/*`（oauth2-proxy）は別物です。Anthropic のアドレス範囲は `160.79.104.0/21` です。
 
 **推奨：ForwardAuth（セッション確認だけ）**
 
@@ -428,6 +430,11 @@ http:
       rule: "Host(`drivelens.example.com`) && PathPrefix(`/oauth2/`)"
       priority: 100
       service: oauth2-proxy
+    # AI アシスタント（MCP）：ゲートなし。DriveLens が自前のトークン / OAuth を確認。
+    drivelens-mcp:
+      rule: "Host(`drivelens.example.com`) && (Path(`/mcp`) || PathPrefix(`/oauth/`) || PathPrefix(`/.well-known/oauth-`))"
+      priority: 90
+      service: drivelens
     drivelens:
       rule: "Host(`drivelens.example.com`)"
       priority: 1
@@ -454,6 +461,12 @@ drivelens.example.com {
 	# （通すとコールバックがループする）。
 	handle /oauth2/* {
 		reverse_proxy oauth2-proxy:4180
+	}
+
+	# AI アシスタント（MCP）：ゲートなし。DriveLens が自前のトークン / OAuth を確認。
+	@mcp path /mcp /oauth/* /.well-known/oauth-*
+	handle @mcp {
+		reverse_proxy drivelens-api:8080
 	}
 
 	# 任意：死活監視用に /health は認証なし。

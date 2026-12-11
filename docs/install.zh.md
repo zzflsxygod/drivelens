@@ -280,7 +280,7 @@ API 读取的可选变量（`DRIVELENS_CORS_ORIGINS`、`DRIVELENS_OWNER_KEY_MODE
 
 > ⚠️ **非官方、不在支持范围内、未经测试，风险自负。** 官方的使用方式是网页版 [https://drivelens-app.oharuru.com](https://drivelens-app.oharuru.com) 加上第 5 步的 https 地址。这种部署方式出现的问题无法提供支持。
 
-如果只在家里局域网使用，也不想用 Cloudflare Tunnel 或 Tailscale，可以自己构建网页版，并和 drivelens-api 从**同一个地址（同源）**通过 http 提供：由 Caddy 提供网页版文件，并把 `/api/` 和 `/health` 转发给 drivelens-api。因为是同源，不需要设置 `DRIVELENS_CORS_ORIGINS`。
+如果只在家里局域网使用，也不想用 Cloudflare Tunnel 或 Tailscale，可以自己构建网页版，并和 drivelens-api 从**同一个地址（同源）**通过 http 提供：由 Caddy 提供网页版文件，并把 `/api/`、`/health` 和 AI 助手（MCP）用的 `/mcp`、`/oauth/*`、`/.well-known/oauth-*` 转发给 drivelens-api。因为是同源，不需要设置 `DRIVELENS_CORS_ORIGINS`。
 
 **http 下不可用的功能和注意事项**
 
@@ -292,6 +292,7 @@ API 读取的可选变量（`DRIVELENS_CORS_ORIGINS`、`DRIVELENS_OWNER_KEY_MODE
 - **地图**：地图瓦片（OpenFreeMap / OpenStreetMap）需要从互联网加载。
 - **不要把端口暴露到互联网**（不要在路由器上做端口转发）。想在前面加登录网关并从互联网访问，见[附录：在登录网关后面使用](#auth-proxy)。
 - 网页版不会自动更新（见下面的「更新」）。
+- **AI 助手（MCP）：** Claude Code 等用令牌请求头的客户端，可以用「设置 → 连接 AI 助手」里显示的 MCP 地址（`http://<服务器局域网 IP>:8081/mcp`），前提是下面的 Caddyfile 转发了 MCP 路径。Claude（网页、桌面、手机）的自定义连接器是从互联网连接的，需要公网 https 地址，只在局域网使用时用不了。
 
 ### 构建网页版
 
@@ -315,7 +316,7 @@ mkdir -p drivelens-web && cp -a drivelens-src/app/dist-web/. drivelens-web/
 ```caddyfile
 :80 {
 	encode zstd gzip
-	@api path /api/* /health
+	@api path /api/* /health /mcp /oauth/* /.well-known/oauth-*
 	handle @api {
 		reverse_proxy drivelens-api:8080
 	}
@@ -397,8 +398,9 @@ rm -rf drivelens-web/* && cp -a drivelens-src/app/dist-web/. drivelens-web/
 
 - **固定的主机名**（自己的域名，例如 `https://drivelens.example.com`，通过命名 Cloudflare Tunnel 或自己的反向代理）。**Quick Tunnel**（`*.trycloudflare.com`）**不适用**：每次启动都会换一个随机主机名，而网关的 OAuth 回调地址、网关的会话 Cookie 和应用保存的连接（按地址分别保存）都和主机名绑定。
 - **在应用里填的服务器地址必须和页面地址完全相同**（协议和主机，例如 `https://drivelens.example.com`，不带路径）。其他地址（包括官方网页版或别的主机名）属于另一个源：浏览器不会把网关的 Cookie 发过去，请求会被网关拦下。这时应用会提示服务器「看起来在登录网关后面」。
-- **隧道或代理要指向网页服务器**（`drivelens-web`，负责提供应用并转发 `/api/*` 和 `/health`），**不要直接指向 API 端口**（`drivelens-api:8080`）。指向 API 端口时，页面本身不是从这个地址提供的，也就不是同源。
+- **隧道或代理要指向网页服务器**（`drivelens-web`，负责提供应用并转发 `/api/*`、`/health` 和 MCP 路径），**不要直接指向 API 端口**（`drivelens-api:8080`）。指向 API 端口时，页面本身不是从这个地址提供的，也就不是同源。
 - **缺少会话时，网关对 `/api/*` 返回 401 而不是重定向**，并原样转发 `Authorization` 请求头（详见下文）。
+- **使用 AI 助手（MCP）时，网关要让 `/mcp`、`/oauth/*` 和 `/.well-known/oauth-*` 不登录直接通过。** MCP 客户端不是浏览器，过不了交互式登录；这些路径仍由 DriveLens 自己的只读令牌或 OAuth 保护。注意 `/oauth/*`（DriveLens）和 `/oauth2/*`（oauth2-proxy）不是一回事。Anthropic 的地址段是 `160.79.104.0/21`。
 
 **推荐做法：ForwardAuth（只做会话检查）**
 
@@ -428,6 +430,11 @@ http:
       rule: "Host(`drivelens.example.com`) && PathPrefix(`/oauth2/`)"
       priority: 100
       service: oauth2-proxy
+    # AI 助手（MCP）：不经过网关，由 DriveLens 自己校验令牌 / OAuth。
+    drivelens-mcp:
+      rule: "Host(`drivelens.example.com`) && (Path(`/mcp`) || PathPrefix(`/oauth/`) || PathPrefix(`/.well-known/oauth-`))"
+      priority: 90
+      service: drivelens
     drivelens:
       rule: "Host(`drivelens.example.com`)"
       priority: 1
@@ -454,6 +461,12 @@ drivelens.example.com {
 	# （否则回调会循环）。
 	handle /oauth2/* {
 		reverse_proxy oauth2-proxy:4180
+	}
+
+	# AI 助手（MCP）：不经过网关，由 DriveLens 自己校验令牌 / OAuth。
+	@mcp path /mcp /oauth/* /.well-known/oauth-*
+	handle @mcp {
+		reverse_proxy drivelens-api:8080
 	}
 
 	# 可选：/health 不做认证，方便存活检查。
