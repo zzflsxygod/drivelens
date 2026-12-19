@@ -16,3 +16,7 @@ dist-web/
 .env.local
 *.pem
 *.key
+
+# Claude Code: personal settings and Stop-hook state
+.claude/settings.local.json
+.claude/.stop-check-state
