@@ -90,8 +90,7 @@ The Tauri shell (`app/src-tauri/`) for the Windows / Android apps is kept in the
 
 ## Pull request checklist
 
-- [ ] `cargo test` passes in `api/` (and `cargo clippy` has no new warnings)
-- [ ] `npm run build` passes in `app/`
+- [ ] `scripts/check.sh` passes (tests incl. database tests, no new clippy warnings, both frontend builds)
 - [ ] Tested in the browser at phone and desktop sizes, and in demo mode if the UI changed
 - [ ] New strings added to all three locale files
 - [ ] Every commit is signed off (`git commit -s`)

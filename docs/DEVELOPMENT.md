@@ -51,9 +51,11 @@ cd ../app && npm ci && npm run dev
 ## Checks before you commit
 
 ```bash
-cd api && cargo test && cargo clippy --all-targets      # unit tests (auth flow, push SSRF protection, CORS, …)
-cd app && npm run build && npm run build:web            # both run npm run check:i18n first
+scripts/check.sh            # what CI runs: read-only guard, SPDX, cargo test (with a throwaway PostgreSQL), clippy ratchet, both frontend builds
+scripts/check.sh api|app    # one half only
 ```
+
+`check.sh` starts its own throwaway PostgreSQL cluster for the database tests (needs `initdb`, e.g. `apt install postgresql`) unless `DRIVELENS_TEST_DATABASE_URL` is set. Clippy warnings may not exceed `scripts/clippy-baseline.txt`.
 
 - `npm run check:i18n`: the three language tables have the same keys and placeholders, and no leftover hardcoded Chinese remains in the source. Add new strings in all three languages (Chinese is the source).
 - Pull requests are checked by `.github/workflows/ci.yml`: `cargo test`, dependency licenses (`cargo deny check licenses`, rules in `api/deny.toml`), both frontend builds, and a `Signed-off-by` on every commit (`git commit -s`, DCO).

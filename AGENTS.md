@@ -101,33 +101,40 @@ Markers used in the specs:
 
 ## 6. Build and test
 
-API (`api/`, Rust stable 1.85+):
+**Definition of done: `scripts/check.sh` exits 0.** It is the single acceptance command, and CI's `api` and `app`
+jobs run the same script, so do not report a change as done, or open a PR as ready, until it passes locally.
 
 ```bash
-cd api
-cargo test --locked          # what CI runs; database tests are skipped without the variable below
-cargo clippy                 # no new warnings
-# Database tests (migration, device auth, journeys) need a THROWAWAY PostgreSQL 14+ database. It may be
-# empty: the tests create the few TeslaMate tables and rows they read (a testdata/ database works too):
-DRIVELENS_TEST_DATABASE_URL=postgres://user:pass@localhost/throwaway cargo test --locked
+scripts/check.sh             # everything (about 1 minute warm): guards + api + app
+scripts/check.sh api         # TeslaMate read-only guard, SPDX check, cargo test --locked WITH database tests, clippy
+scripts/check.sh app         # npm ci if needed, npm run build, npm run build:web
+scripts/check.sh --changed   # only the parts touched since origin/main
 ```
 
-App (`app/`, Node.js 20+; CI uses 22):
+- Database tests (migration idempotency, device auth, OAuth, MCP, journeys) skip silently in plain `cargo test`.
+  `check.sh` does not let them skip: it uses `DRIVELENS_TEST_DATABASE_URL` if set, otherwise starts a throwaway
+  PostgreSQL cluster from the local `initdb`, and fails if neither works. `DRIVELENS_CHECK_ALLOW_NO_DB=1` runs
+  without them, and the run must then be reported as not verified against a database.
+- Clippy may not gain warnings: the count must stay at or below `scripts/clippy-baseline.txt`.
+- `scripts/check.sh`, `scripts/check-*.mjs`, `scripts/clippy-baseline.txt`, `.claude/` and
+  `.github/workflows/ci.yml` are the maintainer's acceptance criteria. Fix the code, never these files, to
+  make a check pass; change them only when the maintainer asks.
+- In Claude Code (CLI/desktop started at the repo root), `.claude/settings.json` adds a Stop hook that runs
+  `scripts/check.sh --changed` before a turn ends (gives up after 3 failed attempts on the same state) and deny
+  rules for secrets, destructive git commands and edits to the files above; tags and releases ask first.
+
+Running the app by hand:
 
 ```bash
-cd app
-npm ci
-npm run build                # i18n check + tsc (type check, noEmit) + vite build
-npm run build:web            # PWA build → dist-web/
-npm run preview:web          # http://localhost:4174
-npm run dev                  # http://localhost:1420; use demo mode or a local API
+cd app && npm run dev        # http://localhost:1420; use demo mode (/?demo) or a local API
+npm run preview:web          # after build:web, http://localhost:4174
 ```
 
 There is no frontend unit-test framework: test UI changes in a browser at phone and desktop sizes, and in demo mode.
 
 CI (`.github/workflows/ci.yml`) runs on every pull request. Required checks:
-- `api`: `cargo test --locked` and the cargo-deny license check.
-- `app`: `npm ci`, `npm run build`, `npm run build:web`.
+- `api`: `scripts/check.sh api` (with a PostgreSQL 16 service) and the cargo-deny license check.
+- `app`: `scripts/check.sh app`.
 - `dco`: every commit has `Signed-off-by`.
 
 Native builds are paused: `NATIVE_BUILDS=0` in `scripts/release.conf` (releases don't wait for Windows/Android

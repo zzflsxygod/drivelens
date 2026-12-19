@@ -34,7 +34,7 @@ DriveLens shows its UI in Chinese (中文), English and Japanese (日本語). Th
   - `app-connection`: the `localStorage` key `drivelens-settings`. This module reads `uiLang` and `apiUrl`, and the one-time migration writes `uiLang`, `currency` and `labelLang` (`app/src/i18n.ts:11`, `:21-35`).
   - Browser APIs: `navigator.languages`, `navigator.language`, `Intl.DateTimeFormat`, `Number.prototype.toLocaleString`, `document.documentElement.lang`, `localStorage`.
   - Node.js at build time for `check-i18n.mjs` (`node:fs`, `node:path`, `node:url`).
-  - `ops-delivery`: CI runs `npm run build` and `npm run build:web`, and both start with the check (`.github/workflows/ci.yml:35-36`, `.github/workflows/web.yml:50`).
+  - `ops-delivery`: CI runs `npm run build` and `npm run build:web` (via `scripts/check.sh app`), and both start with the check (`scripts/check.sh`, `.github/workflows/web.yml:50`).
 - **Used by:** every `app-*` module that renders text (`t()` and the formatters), in particular:
   - `app-shell`: Settings language select (`langSetting`), tab labels, and `installGuideUrl()` in `links.ts`, which uses `currentLang()`.
   - `app-connection`: the setup wizard language select; `defaultLabelLang()` returns `currentLang()` (`app/src/api.ts:113-114`).
