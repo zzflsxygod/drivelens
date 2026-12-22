@@ -1,0 +1,19 @@
+# The files that decide what passes (CI, acceptance checks, release, review rules), plus risky paths.
+# This only blocks merges if code-owner review is required in the branch rules. That is off on purpose.
+
+/.github/ @zzflsxygod
+/.claude/ @zzflsxygod
+/scripts/check.sh @zzflsxygod
+/scripts/check-*.mjs @zzflsxygod
+/scripts/clippy-baseline.txt @zzflsxygod
+/scripts/release.sh @zzflsxygod
+/scripts/release.conf @zzflsxygod
+/REVIEW.md @zzflsxygod
+/AGENTS.md @zzflsxygod
+/deploy/setup.sql @zzflsxygod
+/api/Cargo.toml @zzflsxygod
+/api/deny.toml @zzflsxygod
+/api/src/auth.rs @zzflsxygod
+/api/src/oauth.rs @zzflsxygod
+/api/src/mcp.rs @zzflsxygod
+/app/package.json @zzflsxygod
