@@ -11,16 +11,20 @@ permissions:
 jobs:
   api:
     runs-on: ubuntu-latest
-    # Throwaway database so the db_* tests (migration idempotency, device auth, OAuth, MCP …) run instead of
-    # skipping silently. Test-only credentials, the container is discarded with the job.
+    # Throwaway databases so the db_* tests (migration idempotency, device auth, OAuth, MCP …) run instead of
+    # skipping silently. Test-only credentials, the containers are discarded with the job. Two PostgreSQL versions,
+    # the ones self-hosters run with TeslaMate; one job rather than a matrix, because main requires a check named "api".
     services:
-      postgres:
-        image: postgres:16
+      postgres17:
+        image: postgres:17
         env: { POSTGRES_USER: drivelens_ci, POSTGRES_PASSWORD: drivelens_ci, POSTGRES_DB: throwaway }
-        ports: ["5432:5432"]
+        ports: ["5417:5432"]
         options: --health-cmd "pg_isready -U drivelens_ci" --health-interval 5s --health-timeout 5s --health-retries 10
-    env:
-      DRIVELENS_TEST_DATABASE_URL: postgres://drivelens_ci:drivelens_ci@localhost:5432/throwaway
+      postgres19:
+        image: postgres:19
+        env: { POSTGRES_USER: drivelens_ci, POSTGRES_PASSWORD: drivelens_ci, POSTGRES_DB: throwaway }
+        ports: ["5419:5432"]
+        options: --health-cmd "pg_isready -U drivelens_ci" --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { fetch-depth: 0, persist-credentials: false }
@@ -29,7 +33,14 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with: { workspaces: api }
       # Same command as locally: read-only guard, SPDX on new files, cargo test (with database), clippy ratchet.
-      - run: scripts/check.sh api
+      - name: scripts/check.sh api (PostgreSQL 17)
+        env: { DRIVELENS_TEST_DATABASE_URL: "postgres://drivelens_ci:drivelens_ci@localhost:5417/throwaway" }
+        run: scripts/check.sh api
+      # Also runs when the step above failed, so one run shows the result for both versions.
+      - name: scripts/check.sh api (PostgreSQL 19)
+        if: ${{ !cancelled() }}
+        env: { DRIVELENS_TEST_DATABASE_URL: "postgres://drivelens_ci:drivelens_ci@localhost:5419/throwaway" }
+        run: scripts/check.sh api
       - name: Dependency licenses are AGPL-compatible (api/deny.toml)
         uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
         with: { command: check licenses, manifest-path: api/Cargo.toml }
