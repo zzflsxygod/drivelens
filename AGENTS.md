@@ -133,7 +133,7 @@ npm run preview:web          # after build:web, http://localhost:4174
 There is no frontend unit-test framework: test UI changes in a browser at phone and desktop sizes, and in demo mode.
 
 CI (`.github/workflows/ci.yml`) runs on every pull request. Required checks:
-- `api`: `scripts/check.sh api` (with a PostgreSQL 16 service) and the cargo-deny license check.
+- `api`: `scripts/check.sh api`, once against PostgreSQL 17 and once against 19 (service containers), and the cargo-deny license check.
 - `app`: `scripts/check.sh app`.
 - `dco`: every commit has `Signed-off-by`.
 
